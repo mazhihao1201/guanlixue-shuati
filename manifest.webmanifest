@@ -1,0 +1,14 @@
+{
+  "name": "管理学刷题 · 单选题汇编",
+  "short_name": "管理学刷题",
+  "description": "《管理学》单选题汇编 135 题 · 苹果玻璃态刷题应用",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#eef2fb",
+  "theme_color": "#eef2fb",
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}
