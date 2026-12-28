@@ -171,6 +171,7 @@ code.block{display:block;background:rgba(0,0,0,.35);border:1px solid var(--borde
     <p>输入管理员密码查看所有刷题网站的数据</p>
     <input id="pw" type="password" placeholder="管理员密码" autocomplete="off" enterkeyhint="go">
     <div class="err" id="login-err"></div>
+    <div class="refresh" id="login-status" style="text-align:center;margin-top:4px">正在连接监控服务…</div>
     <button class="btn" id="btn-login">进入监控台</button>
   </div>
 </div>
@@ -272,9 +273,22 @@ function timeoutSignal(ms){
   try{ if(typeof AbortSignal!=="undefined"&&AbortSignal.timeout) return AbortSignal.timeout(ms); }catch(e){}
   return undefined;
 }
+let API_POOL=[];
+async function configRefresh(){
+  // 重新拉取最新地址配置（带缓存击穿参数），合并进候选池
+  try{
+    const r=await fetch("js/admin-config.js?t="+Date.now(),{cache:"no-store"});
+    const t=await r.text();
+    const urls=[...t.matchAll(/https:\/\/[a-z0-9.\-]+/g)].map(m=>m[0]);
+    const pool=new Set(urls);
+    API_POOL.forEach(u=>pool.add(u));
+    API_POOL=[...pool];
+    return API_POOL.length>0;
+  }catch(e){ return API_POOL.length>0; }
+}
 async function pickAPI(){
-  const cands=(window.ADMIN_CFG||{}).API_CANDIDATES||[];
-  for(const u of cands){
+  await configRefresh();
+  for(const u of API_POOL){
     try{
       const r=await fetch(u+"/probe",{signal:timeoutSignal(6000)});
       if(r.ok){ $("#api-status").textContent=u.replace("https://","").split(".")[0]; return u; }
@@ -288,11 +302,12 @@ async function boot(){
   $("#conn-err").style.display="flex";
   API=await pickAPI();
   if(!API){
-    setTimeout(boot,10000); // 自动重试
+    setTimeout(boot,8000); // 自动重试
     return;
   }
   $("#conn-err").style.display="none";
   $("#login").style.display="flex";
+  $("#login-status").textContent="✓ 已连接监控服务";
   if(TOKEN){
     fetch(API+"/api/admin/state",{headers:{"X-Token":TOKEN}}).then(r=>{
       if(r.ok)enter(); else logout();
@@ -300,17 +315,28 @@ async function boot(){
   }
 }
 
-/* ---------- 登录 ---------- */
+/* ---------- 登录（失败自动换地址重试） ---------- */
 async function login(){
   const pw=$("#pw").value;
   if(!pw){$("#login-err").textContent="请输入密码";return;}
-  if(!API){$("#login-err").textContent="正在连接监控服务…";return;}
-  try{
-    const r=await fetch(API+"/api/admin/login",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({pw})});
-    const j=await r.json();
-    if(j.ok){TOKEN=j.token;sessionStorage.setItem("mgmt_token",TOKEN);enter();}
-    else $("#login-err").textContent="密码不正确";
-  }catch(e){$("#login-err").textContent="网络错误，请重试";}
+  $("#login-err").textContent="正在连接…";
+  for(let attempt=0; attempt<3; attempt++){
+    const api=API || await pickAPI();
+    if(!api){ $("#login-err").textContent="正在连接监控服务…"; await new Promise(r=>setTimeout(r,2500)); continue; }
+    API=api;
+    try{
+      const r=await fetch(API+"/api/admin/login",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({pw})});
+      const j=await r.json();
+      if(j.ok){TOKEN=j.token;sessionStorage.setItem("mgmt_token",TOKEN);enter();return;}
+      $("#login-err").textContent="密码不正确";
+      return;
+    }catch(e){
+      API=null; // 地址可能已失效，重新探测再试
+      $("#login-err").textContent="连接中断，正在重试 ("+(attempt+1)+"/3)…";
+      await new Promise(r=>setTimeout(r,600));
+    }
+  }
+  $("#login-err").textContent="网络错误，请重试";
 }
 function enter(){
   $("#login").style.display="none";
@@ -319,17 +345,24 @@ function enter(){
 }
 function logout(){sessionStorage.removeItem("mgmt_token");location.reload();}
 
-/* ---------- 数据轮询 ---------- */
+/* ---------- 数据轮询（失败自动换地址） ---------- */
+let pollFail=0;
 async function poll(){
   if(!TOKEN||!API)return;
   try{
     const r=await fetch(API+"/api/admin/state",{headers:{"X-Token":TOKEN}});
     if(r.status===401){logout();return;}
     const j=await r.json();
-    if(j&&j.sites){state=j;render();}
-  }catch(e){}
+    if(j&&j.sites){state=j;render();pollFail=0;}
+    else pollFail++;
+  }catch(e){pollFail++;}
+  if(pollFail>=2){ // 连续失败则重新探测地址
+    const nu=await pickAPI();
+    if(nu){ API=nu; pollFail=0; }
+  }
 }
 setInterval(poll,2500);
+setInterval(configRefresh,60000); // 每60秒刷新地址池
 let es=null;
 function startStream(){
   if(!TOKEN||!API)return;
