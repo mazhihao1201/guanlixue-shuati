@@ -16,6 +16,7 @@
 
   var C = window.QZ_CFG || {};
   var URL = String(C.REPORT_URL || "").replace(/\/+$/, "");
+  var BACKUPS = (Array.isArray(C.BACKUPS) ? C.BACKUPS : []).map(function (u) { return String(u).replace(/\/+$/, ""); }).filter(Boolean).slice(0, 3);
   var SITE = String(C.SITE_ID || "site").slice(0, 64);
   var SITE_NAME = String(C.SITE_NAME || SITE).slice(0, 48);
   var LS = "qz_report_v1";
@@ -27,30 +28,42 @@
   function save() { try { localStorage.setItem(LS, JSON.stringify(state)); } catch (e) {} }
 
   var busy = false;
-  function sendOne(p) {
-    if (!URL) return;
-    try {
-      fetch(URL + "/api/report", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(p),
-        keepalive: true
-      }).catch(function () { if (queue.length < 60) { queue.push(p); save(); } });
-    } catch (e) { if (queue.length < 60) { queue.push(p); save(); } }
-  }
-  function flushOne() {
-    if (busy || !queue.length || !URL) return;
-    busy = true;
-    var p = queue[0];
-    fetch(URL + "/api/report", {
+  function postTo(url, p) {
+    return fetch(url + "/api/report", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(p),
       keepalive: true
-    }).then(function (r) {
-      if (r.ok) { queue.shift(); save(); }
-    }).catch(function () { /* 保留，下次再试 */ })
-      .finally(function () { busy = false; });
+    }).then(function (r) { return r.ok; }).catch(function () { return false; });
+  }
+  function tryAll(urls, p, i) {
+    if (i >= urls.length) { if (queue.length < 60) { queue.push(p); save(); } return; }
+    postTo(urls[i], p).then(function (ok) { if (!ok) tryAll(urls, p, i + 1); });
+  }
+  function sendOne(p) {
+    var urls = [URL].concat(BACKUPS).filter(Boolean);
+    if (!urls.length) return;
+    tryAll(urls, p, 0);
+  }
+  function flushOne() {
+    if (busy || !queue.length) return;
+    busy = true;
+    var p = queue[0];
+    var urls = [URL].concat(BACKUPS).filter(Boolean);
+    if (!urls.length) { busy = false; return; }
+    postTo(urls[0], p).then(function (ok) {
+      if (ok) { queue.shift(); save(); }
+      else {
+        // 依次尝试备用地址
+        var tryRest = function (i) {
+          if (i >= urls.length) return;
+          postTo(urls[i], p).then(function (ok2) {
+            if (ok2) { queue.shift(); save(); } else tryRest(i + 1);
+          });
+        };
+        tryRest(1);
+      }
+    }).finally(function () { busy = false; });
   }
   setInterval(function () { for (var i = 0; i < 3; i++) flushOne(); }, 4000);
   setInterval(function () { if (document.visibilityState === "visible") { flushOne(); } }, 30000);
