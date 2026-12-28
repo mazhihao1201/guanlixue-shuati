@@ -229,6 +229,8 @@ function renderQ(dir){
       save();
       renderFeedback(q, i, ok, isNull);
       vibrate(ok? [8] : [14,40,14]);
+      // 上报答题事件（管理员监控）
+      try{ window.QZReport && window.QZReport("answer", { q:q.id, num:q.num, ok, part:part.id }); }catch(e){}
     });
   });
   // 若已作答过，直接显示状态
@@ -286,6 +288,8 @@ function showResult(){
   $("#res-skip").textContent = skipped;
   $("#res-again-bad").style.display = bad? "":"none";
   openSheet("sheet-result");
+  // 上报一组练习完成
+  try{ window.QZReport && window.QZReport("session_end", { answered:answered.length, correct:ok, wrong:bad, part:sess.title }); }catch(e){}
   // 刷新首页数据
   renderHome();
 }
