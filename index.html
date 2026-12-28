@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1, user-scalable=no">
+<meta name="theme-color" content="#eef2fb">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="管理学刷题">
+<title>管理学刷题 · 单选题汇编 135 题</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon.svg">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body data-view="home">
+
+<!-- 全局渐变定义 -->
+<svg width="0" height="0" style="position:absolute">
+  <defs>
+    <linearGradient id="ringGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#4d8bff"/>
+      <stop offset="1" stop-color="#a27dff"/>
+    </linearGradient>
+  </defs>
+</svg>
+
+<!-- 背景光斑 -->
+<div class="bg"><div class="blob b1"></div><div class="blob b2"></div><div class="blob b3"></div></div>
+
+<!-- ============ 首页 ============ -->
+<section id="screen-home" class="screen on">
+  <div class="wrap">
+    <header class="topbar">
+      <div>
+        <h1 class="title">管理学刷题</h1>
+        <p class="subtitle">《管理学》单选题汇编 · 135 题 · 5 部分</p>
+      </div>
+      <button id="btn-settings" class="icon-btn" aria-label="设置">
+        <svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 12h3M11 12h9M4 17h12M20 17h0"/><circle cx="16.5" cy="7" r="2.2"/><circle cx="9" cy="12" r="2.2"/><circle cx="17.5" cy="17" r="2.2"/></svg>
+      </button>
+    </header>
+
+    <div class="hero glass">
+      <div class="ring-box">
+        <svg id="ring-home" viewBox="0 0 120 120">
+          <circle class="ring-track" cx="60" cy="60" r="54"/>
+          <circle class="ring-val" cx="60" cy="60" r="54" stroke-dasharray="339.292" stroke-dashoffset="339.292"/>
+        </svg>
+        <div class="ring-center">
+          <span class="ring-num" id="home-num">0%</span>
+          <span class="ring-label">已完成</span>
+        </div>
+      </div>
+      <div class="hero-info">
+        <h2>坚持刷题，稳稳上岸</h2>
+        <div class="chip-row">
+          <span class="chip">已答 <b id="stat-answered">0</b> / 135</span>
+          <span class="chip good" id="stat-acc-chip">正确率 <b id="stat-acc">—</b></span>
+        </div>
+      </div>
+    </div>
+
+    <div class="mode-row" id="mode-row">
+      <button class="pill active" data-mode="order">顺序刷题</button>
+      <button class="pill" data-mode="random">随机刷题</button>
+      <button class="pill" data-mode="wrong">错题重刷</button>
+    </div>
+
+    <div class="section-title">按部分练习 <span class="muted">· 点卡片开始</span></div>
+    <div id="part-list"></div>
+
+    <div class="section-title">快捷入口</div>
+    <div class="quick-row">
+      <button class="quick" id="quick-wrong">
+        <svg viewBox="0 0 24 24" style="stroke:var(--red)"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+        错题本<b id="wrong-count">0</b>
+      </button>
+      <button class="quick" id="quick-fav">
+        <svg viewBox="0 0 24 24" style="stroke:var(--orange)"><path d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.8L12 16.7l-5.2 2.9 1-5.8L3.5 9.7l5.9-.8z"/></svg>
+        收藏题<b id="fav-count">0</b>
+      </button>
+      <button class="quick" id="quick-stats">
+        <svg viewBox="0 0 24 24" style="stroke:var(--green)"><path d="M3 3v18h18"/><path d="M8 17v-6M13 17V7M18 17v-9"/></svg>
+        学习统计
+      </button>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 刷题页 ============ -->
+<section id="screen-quiz" class="screen">
+  <header class="quiz-top">
+    <button id="btn-back" class="icon-btn" aria-label="返回">
+      <svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>
+    </button>
+    <div class="quiz-top-mid">
+      <div class="quiz-title" id="quiz-part-title">—</div>
+      <div class="track"><div class="bar" id="quiz-bar"></div></div>
+    </div>
+    <span class="score-chip" id="quiz-score"><span class="ok">✓ 0</span> · <span class="no">✗ 0</span></span>
+    <button id="btn-fav" class="icon-btn" aria-label="收藏">
+      <svg viewBox="0 0 24 24"><path d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.8L12 16.7l-5.2 2.9 1-5.8L3.5 9.7l5.9-.8z"/></svg>
+    </button>
+  </header>
+  <div class="quiz-body" id="quiz-body"></div>
+  <footer class="quiz-foot">
+    <div class="inner">
+      <button id="btn-prev" class="btn ghost">上一题</button>
+      <button id="btn-next" class="btn primary">下一题</button>
+    </div>
+  </footer>
+</section>
+
+<!-- ============ 错题本 ============ -->
+<section id="screen-wrong" class="screen">
+  <div class="wrap">
+    <header class="topbar">
+      <div>
+        <h1 class="title">错题本</h1>
+        <p class="subtitle">答错的题自动收录，点开即重刷</p>
+      </div>
+    </header>
+    <div id="wrong-list"></div>
+  </div>
+</section>
+
+<!-- ============ 统计 ============ -->
+<section id="screen-stats" class="screen">
+  <div class="wrap">
+    <header class="topbar">
+      <div>
+        <h1 class="title">学习统计</h1>
+        <p class="subtitle">每一分的进步都看得见</p>
+      </div>
+    </header>
+    <div class="hero glass" style="flex-direction:column;text-align:center;gap:14px">
+      <div class="ring-box">
+        <svg id="ring-stats" viewBox="0 0 120 120">
+          <circle class="ring-track" cx="60" cy="60" r="54"/>
+          <circle class="ring-val" cx="60" cy="60" r="54" stroke-dasharray="339.292" stroke-dashoffset="339.292"/>
+        </svg>
+        <div class="ring-center">
+          <span class="ring-num" id="stats-num">0%</span>
+          <span class="ring-label">总进度</span>
+        </div>
+      </div>
+      <div class="chip-row" style="justify-content:center">
+        <span class="chip">已答 <b id="stats-done">0</b></span>
+        <span class="chip good">答对 <b id="stats-ok">0</b></span>
+        <span class="chip bad">答错 <b id="stats-bad">0</b></span>
+        <span class="chip good">正确率 <b id="stats-acc">—</b></span>
+      </div>
+    </div>
+    <div class="section-title">各部分掌握情况</div>
+    <div id="stats-list"></div>
+  </div>
+</section>
+
+<!-- ============ 底部标签栏 ============ -->
+<nav class="tabbar glass">
+  <button class="tab active" data-view="home">
+    <svg viewBox="0 0 24 24"><path d="M3 10.5L12 3l9 7.5"/><path d="M5.5 9.5V21h13V9.5"/></svg>题库
+  </button>
+  <button class="tab" data-view="wrong">
+    <svg viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>错题
+  </button>
+  <button class="tab" data-view="stats">
+    <svg viewBox="0 0 24 24"><path d="M3 3v18h18"/><path d="M8 17v-6M13 17V7M18 17v-9"/></svg>统计
+  </button>
+</nav>
+
+<!-- ============ 练习结果 ============ -->
+<div class="overlay" id="sheet-result">
+  <div class="sheet">
+    <div class="sheet-grab"></div>
+    <h3>本组练习完成</h3>
+    <p class="sub" id="res-sub">—</p>
+    <div class="result-ring">
+      <div class="ring-box">
+        <svg id="ring-res" viewBox="0 0 120 120">
+          <circle class="ring-track" cx="60" cy="60" r="54"/>
+          <circle class="ring-val" cx="60" cy="60" r="54" stroke-dasharray="339.292" stroke-dashoffset="339.292"/>
+        </svg>
+        <div class="ring-center">
+          <span class="ring-num" id="res-num">0%</span>
+          <span class="ring-label">正确率</span>
+        </div>
+      </div>
+    </div>
+    <div class="result-chips">
+      <span class="chip good">答对 <b id="res-ok">0</b></span>
+      <span class="chip bad">答错 <b id="res-bad">0</b></span>
+      <span class="chip">未答 <b id="res-skip">0</b></span>
+    </div>
+    <div class="sheet-actions">
+      <button class="btn primary" id="res-bad-btn">错题重刷</button>
+      <div class="row">
+        <button class="btn ghost" id="res-again">再练一遍</button>
+        <button class="btn ghost" id="res-home">返回题库</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ============ 设置 ============ -->
+<div class="overlay" id="sheet-settings">
+  <div class="sheet">
+    <div class="sheet-grab"></div>
+    <h3>设置</h3>
+    <p class="sub">外观与刷题偏好</p>
+    <div class="set-row">
+      <div class="lbl">外观<small>跟随系统自动切换深浅色</small></div>
+      <div class="seg" id="seg-theme">
+        <button data-v="light">浅色</button>
+        <button data-v="dark">深色</button>
+        <button data-v="auto" class="active">跟随系统</button>
+      </div>
+    </div>
+    <div class="set-row">
+      <div class="lbl">选项乱序<small>每道题的选项顺序打乱</small></div>
+      <button class="switch" id="sw-shuffle" aria-label="选项乱序"></button>
+    </div>
+    <div class="set-row">
+      <div class="lbl">清空学习记录<small>删除全部答题与收藏数据</small></div>
+      <button class="btn ghost" id="btn-reset" style="flex:0 0 auto;height:40px;padding:0 16px;border-radius:12px;font-size:14px">清空</button>
+    </div>
+    <p class="set-note">题源：《管理学》单选题汇编 · 135 题<br>数据保存在本机浏览器，卸载/清除缓存会丢失</p>
+  </div>
+</div>
+
+<script>window.QZ_PARTS=[];</script>
+<script src="js/data1.js"></script>
+<script src="js/data2.js"></script>
+<script src="js/data3.js"></script>
+<script src="js/data4.js"></script>
+<script src="js/data5.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
