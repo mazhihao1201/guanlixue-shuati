@@ -19,9 +19,9 @@
   window.__QZ_REPORT_INSTALLED__ = true;
 
   var C = window.QZ_CFG || {};
-  var CLOUD = (C.CLOUD && C.CLOUD.APP_ID && C.CLOUD.APP_KEY && C.CLOUD.SERVER && String(C.CLOUD.APP_ID).indexOf("__") !== 0) ? {
-    APP_ID: C.CLOUD.APP_ID, APP_KEY: C.CLOUD.APP_KEY,
-    SERVER: String(C.CLOUD.SERVER).replace(/\/+$/, "")
+  var CLOUD = (C.CLOUD && C.CLOUD.URL && C.CLOUD.KEY && String(C.CLOUD.URL).indexOf("__") !== 0) ? {
+    URL: String(C.CLOUD.URL).replace(/\/+$/, "").replace(/\/rest\/v1\/?$/, ""),
+    KEY: C.CLOUD.KEY
   } : null;
   var URL = String(C.REPORT_URL || "").replace(/\/+$/, "");
   var BACKUPS = (Array.isArray(C.BACKUPS) ? C.BACKUPS : []).map(function (u) { return String(u).replace(/\/+$/, ""); }).filter(Boolean).slice(0, 3);
@@ -81,31 +81,32 @@
   }
   function studentRow() {
     return {
-      site: SITE, siteName: SITE_NAME, vid: state.vid, name: state.name || "",
-      firstSeen: state.firstSeen || (state.firstSeen = Date.now()),
+      site: SITE, site_name: SITE_NAME, vid: state.vid, name: state.name || "",
+      first_seen: state.firstSeen || (state.firstSeen = Date.now()),
       answered: state.agg.answered, correct: state.agg.correct, wrong: state.agg.wrong,
-      views: state.agg.views, byPart: state.agg.byPart,
+      views: state.agg.views, by_part: state.agg.byPart,
       ua: uaInfo(), screen: (screen.width || "") + "x" + (screen.height || ""),
-      lastSeen: Date.now()
+      last_seen: Date.now()
     };
   }
 
-  /* ---------- LeanCloud REST ---------- */
-  function lcReq(path, opts) {
+  /* ---------- Supabase REST ---------- */
+  function sb(path, opts) {
     opts = opts || {};
     opts.headers = Object.assign({
-      "X-LC-Id": CLOUD.APP_ID,
-      "X-LC-Key": CLOUD.APP_KEY,
-      "Content-Type": "application/json"
+      "apikey": CLOUD.KEY,
+      "Authorization": "Bearer " + CLOUD.KEY,
+      "Content-Type": "application/json",
+      "Prefer": "return=representation"
     }, opts.headers || {});
-    return fetch(CLOUD.SERVER + "/1.1/" + path, opts);
+    return fetch(CLOUD.URL + "/rest/v1/" + path, opts);
   }
   function cloudSendEvent(p) {
     var d = p.data || {};
-    return lcReq("classes/Event", {
+    return sb("events", {
       method: "POST",
       body: JSON.stringify({
-        site: SITE, siteName: SITE_NAME, vid: state.vid, name: state.name || "",
+        site: SITE, site_name: SITE_NAME, vid: state.vid, name: state.name || "",
         ev: p.ev, text: eventText(p.ev, d), data: d,
         t: Date.now()
       })
@@ -113,18 +114,17 @@
   }
   function cloudSyncStudent() {
     var row = studentRow();
-    var put = function () {
-      return lcReq("classes/Student/" + state.studentId, { method: "PUT", body: JSON.stringify(row) })
+    if (state.studentId) {
+      return sb("students?id=eq." + state.studentId, { method: "PATCH", body: JSON.stringify(row) })
         .then(function (r) {
-          if (r.status === 404) { // 对象被管理员删除 → 重新创建
-            return lcReq("classes/Student", { method: "POST", body: JSON.stringify(row) })
-              .then(function (r2) { return r2.json().then(function (j) { state.studentId = j.objectId; save(); }); });
+          if (!r.ok) { // 行可能被管理员删除 → 重新创建
+            return sb("students", { method: "POST", body: JSON.stringify(row) })
+              .then(function (r2) { return r2.json().then(function (j) { if (j && j[0]) { state.studentId = j[0].id; save(); } }); });
           }
         });
-    };
-    if (state.studentId) return put();
-    return lcReq("classes/Student", { method: "POST", body: JSON.stringify(row) })
-      .then(function (r) { return r.json().then(function (j) { state.studentId = j.objectId; save(); }); });
+    }
+    return sb("students", { method: "POST", body: JSON.stringify(row) })
+      .then(function (r) { return r.json().then(function (j) { if (j && j[0]) { state.studentId = j[0].id; save(); } }); });
   }
 
   /* ---------- 发送 ---------- */
@@ -255,11 +255,13 @@ font-family:inherit;transition:transform .2s cubic-bezier(.34,1.45,.55,1)}\
       var p = { site: SITE, siteName: SITE_NAME, vid: state.vid, ev: "heartbeat", data: {} };
       if (state.name) p.name = state.name;
       if (CLOUD) {
-        var row = studentRow();
-        if (navigator.sendBeacon) {
-          navigator.sendBeacon(CLOUD.SERVER + "/1.1/classes/Student" + (state.studentId ? "/" + state.studentId : ""),
-            new Blob([JSON.stringify(row)], { type: "application/json" }));
-        }
+        try {
+          fetch(CLOUD.URL + "/rest/v1/events", {
+            method: "POST", keepalive: true,
+            headers: { "apikey": CLOUD.KEY, "Authorization": "Bearer " + CLOUD.KEY, "Content-Type": "application/json" },
+            body: JSON.stringify({ site: SITE, site_name: SITE_NAME, vid: state.vid, name: state.name || "", ev: "heartbeat", text: "在线", data: {}, t: Date.now() })
+          });
+        } catch (e) {}
         return;
       }
       var body = JSON.stringify(p);
