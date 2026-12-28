@@ -336,7 +336,7 @@ function timeoutSignal(ms){
   try{ if(typeof AbortSignal!=="undefined"&&AbortSignal.timeout) return AbortSignal.timeout(ms); }catch(e){}
   return undefined;
 }
-let API_POOL=[];
+let API_POOL=((CFG||{}).API_CANDIDATES||[]).slice();
 async function configRefresh(){
   // 重新拉取最新地址配置（带缓存击穿参数），合并进候选池
   try{
