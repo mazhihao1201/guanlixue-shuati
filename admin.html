@@ -268,11 +268,15 @@ let state=null, siteId=null, search="";
 let API=null; // 当前可用的监控服务地址（启动时从配置里探测）
 
 /* ---------- 连接监控服务 ---------- */
+function timeoutSignal(ms){
+  try{ if(typeof AbortSignal!=="undefined"&&AbortSignal.timeout) return AbortSignal.timeout(ms); }catch(e){}
+  return undefined;
+}
 async function pickAPI(){
   const cands=(window.ADMIN_CFG||{}).API_CANDIDATES||[];
   for(const u of cands){
     try{
-      const r=await fetch(u+"/probe",{signal:AbortSignal.timeout(6000)});
+      const r=await fetch(u+"/probe",{signal:timeoutSignal(6000)});
       if(r.ok){ $("#api-status").textContent=u.replace("https://","").split(".")[0]; return u; }
     }catch(e){}
   }
