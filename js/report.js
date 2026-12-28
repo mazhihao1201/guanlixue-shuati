@@ -1,13 +1,17 @@
 /* ============================================================
-   刷题监控中心 · 上报脚本（任何刷题网站引入即可接入）
+   刷题监控中心 · 上报脚本 v2（双模式：免费隧道 / LeanCloud 云数据库）
    用法：
-   <script>window.QZ_CFG={REPORT_URL:"https://xxx.trycloudflare.com",
-                        SITE_ID:"mysite", SITE_NAME:"我的刷题网站"};</script>
+   <script>window.QZ_CFG={
+     // —— 模式一：云数据库（推荐，长期稳定）——
+     CLOUD: { APP_ID:"...", APP_KEY:"...", SERVER:"https://xxx.api.lncldglobal.com" },
+     // —— 模式二：自建服务（免费隧道，自动切换备用地址）——
+     // REPORT_URL:"https://xxx", BACKUPS:["https://yyy"],
+     SITE_ID:"mysite", SITE_NAME:"我的刷题网站"
+   };</script>
    <script src="report.js"></script>
-   之后调用：
-   window.QZReport("view");                        // 打开网站（自动已上报）
-   window.QZReport("answer",{q:"p1_3",ok:true});   // 答题
-   window.QZReport("session_end",{answered:55,correct:48}); // 完成一组练习
+   页面里可调用：
+   window.QZReport("view");  window.QZReport("answer",{q:"p1_3",ok:true});
+   window.QZReport("session_end",{answered:55,correct:48});
    ============================================================ */
 (function () {
   "use strict";
@@ -15,6 +19,10 @@
   window.__QZ_REPORT_INSTALLED__ = true;
 
   var C = window.QZ_CFG || {};
+  var CLOUD = (C.CLOUD && C.CLOUD.APP_ID && C.CLOUD.APP_KEY && C.CLOUD.SERVER && String(C.CLOUD.APP_ID).indexOf("__") !== 0) ? {
+    APP_ID: C.CLOUD.APP_ID, APP_KEY: C.CLOUD.APP_KEY,
+    SERVER: String(C.CLOUD.SERVER).replace(/\/+$/, "")
+  } : null;
   var URL = String(C.REPORT_URL || "").replace(/\/+$/, "");
   var BACKUPS = (Array.isArray(C.BACKUPS) ? C.BACKUPS : []).map(function (u) { return String(u).replace(/\/+$/, ""); }).filter(Boolean).slice(0, 3);
   var SITE = String(C.SITE_ID || "site").slice(0, 64);
@@ -23,11 +31,115 @@
   var state = {};
   try { state = JSON.parse(localStorage.getItem(LS)) || {}; } catch (e) { state = {}; }
   if (!state.vid) state.vid = "v" + Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
+  if (!state.agg) state.agg = { answered: 0, correct: 0, wrong: 0, views: 0, byPart: {} };
   var queue = Array.isArray(state.queue) ? state.queue : [];
   state.queue = queue;
   function save() { try { localStorage.setItem(LS, JSON.stringify(state)); } catch (e) {} }
 
+  var UA_INFO = null;
+  function uaInfo() {
+    if (UA_INFO) return UA_INFO;
+    var ua = navigator.userAgent || "";
+    var os = "未知", br = "未知";
+    if (/iPhone|iPad|iPod/.test(ua)) os = "iOS";
+    else if (/Android/.test(ua)) os = "Android";
+    else if (/Windows/.test(ua)) os = "Windows";
+    else if (/Mac OS X|Macintosh/.test(ua)) os = "macOS";
+    else if (/Linux/.test(ua)) os = "Linux";
+    if (/MicroMessenger/.test(ua)) br = "微信内置";
+    else if (/Edg\//.test(ua)) br = "Edge";
+    else if (/Chrome\//.test(ua)) br = "Chrome";
+    else if (/Safari\//.test(ua)) br = "Safari";
+    else if (/Firefox\//.test(ua)) br = "Firefox";
+    UA_INFO = { os: os, br: br, raw: ua.slice(0, 200) };
+    return UA_INFO;
+  }
+
+  /* ---------- 事件文本 ---------- */
+  function eventText(ev, d) {
+    switch (ev) {
+      case "view": return "打开网站";
+      case "name": return "署名：" + (d.name || "");
+      case "answer": return (d.ok ? "答对" : "答错") + " 第 " + (d.num || "") + " 题";
+      case "session_end": return "完成一组练习：" + (d.answered || 0) + " 题，对 " + (d.correct || 0) + " 题";
+      default: return "在线";
+    }
+  }
+
+  /* ---------- 本地聚合（Student 快照） ---------- */
+  function applyAgg(ev, d) {
+    var a = state.agg;
+    a.lastSeen = Date.now();
+    if (ev === "view") a.views++;
+    if (ev === "answer") {
+      a.answered++; if (d.ok) a.correct++; else a.wrong++;
+      var part = String(d.part || "").slice(0, 40);
+      if (part) { var bp = a.byPart[part] || (a.byPart[part] = { a: 0, c: 0 }); bp.a++; if (d.ok) bp.c++; }
+    }
+    if (ev === "name" && d.name) a.name = String(d.name).slice(0, 16);
+    save();
+  }
+  function studentRow() {
+    return {
+      site: SITE, siteName: SITE_NAME, vid: state.vid, name: state.name || "",
+      firstSeen: state.firstSeen || (state.firstSeen = Date.now()),
+      answered: state.agg.answered, correct: state.agg.correct, wrong: state.agg.wrong,
+      views: state.agg.views, byPart: state.agg.byPart,
+      ua: uaInfo(), screen: (screen.width || "") + "x" + (screen.height || ""),
+      lastSeen: Date.now()
+    };
+  }
+
+  /* ---------- LeanCloud REST ---------- */
+  function lcReq(path, opts) {
+    opts = opts || {};
+    opts.headers = Object.assign({
+      "X-LC-Id": CLOUD.APP_ID,
+      "X-LC-Key": CLOUD.APP_KEY,
+      "Content-Type": "application/json"
+    }, opts.headers || {});
+    return fetch(CLOUD.SERVER + "/1.1/" + path, opts);
+  }
+  function cloudSendEvent(p) {
+    var d = p.data || {};
+    return lcReq("classes/Event", {
+      method: "POST",
+      body: JSON.stringify({
+        site: SITE, siteName: SITE_NAME, vid: state.vid, name: state.name || "",
+        ev: p.ev, text: eventText(p.ev, d), data: d,
+        t: Date.now()
+      })
+    });
+  }
+  function cloudSyncStudent() {
+    var row = studentRow();
+    var put = function () {
+      return lcReq("classes/Student/" + state.studentId, { method: "PUT", body: JSON.stringify(row) })
+        .then(function (r) {
+          if (r.status === 404) { // 对象被管理员删除 → 重新创建
+            return lcReq("classes/Student", { method: "POST", body: JSON.stringify(row) })
+              .then(function (r2) { return r2.json().then(function (j) { state.studentId = j.objectId; save(); }); });
+          }
+        });
+    };
+    if (state.studentId) return put();
+    return lcReq("classes/Student", { method: "POST", body: JSON.stringify(row) })
+      .then(function (r) { return r.json().then(function (j) { state.studentId = j.objectId; save(); }); });
+  }
+
+  /* ---------- 发送 ---------- */
   var busy = false;
+  function sendOne(p) {
+    if (CLOUD) {
+      applyAgg(p.ev, p.data || {});
+      cloudSendEvent(p).catch(function () { if (queue.length < 60) { queue.push(p); save(); } });
+      cloudSyncStudent().catch(function () {});
+      return;
+    }
+    var urls = [URL].concat(BACKUPS).filter(Boolean);
+    if (!urls.length) return;
+    postTo(urls[0], p).then(function (ok) { if (!ok) tryRest(urls, 1, p); });
+  }
   function postTo(url, p) {
     return fetch(url + "/api/report", {
       method: "POST",
@@ -36,42 +148,33 @@
       keepalive: true
     }).then(function (r) { return r.ok; }).catch(function () { return false; });
   }
-  function tryAll(urls, p, i) {
+  function tryRest(urls, i, p) {
     if (i >= urls.length) { if (queue.length < 60) { queue.push(p); save(); } return; }
-    postTo(urls[i], p).then(function (ok) { if (!ok) tryAll(urls, p, i + 1); });
-  }
-  function sendOne(p) {
-    var urls = [URL].concat(BACKUPS).filter(Boolean);
-    if (!urls.length) return;
-    tryAll(urls, p, 0);
+    postTo(urls[i], p).then(function (ok) { if (!ok) tryRest(urls, i + 1, p); });
   }
   function flushOne() {
     if (busy || !queue.length) return;
     busy = true;
     var p = queue[0];
+    var done = function () { queue.shift(); save(); busy = false; };
+    if (CLOUD) {
+      cloudSendEvent(p).then(function (r) { if (r && r.ok) done(); else busy = false; }).catch(function () { busy = false; });
+      return;
+    }
     var urls = [URL].concat(BACKUPS).filter(Boolean);
     if (!urls.length) { busy = false; return; }
     postTo(urls[0], p).then(function (ok) {
-      if (ok) { queue.shift(); save(); }
-      else {
-        // 依次尝试备用地址
-        var tryRest = function (i) {
-          if (i >= urls.length) return;
-          postTo(urls[i], p).then(function (ok2) {
-            if (ok2) { queue.shift(); save(); } else tryRest(i + 1);
-          });
-        };
-        tryRest(1);
-      }
-    }).finally(function () { busy = false; });
+      if (ok) done();
+      else { busy = false; }
+    });
   }
   setInterval(function () { for (var i = 0; i < 3; i++) flushOne(); }, 4000);
-  setInterval(function () { if (document.visibilityState === "visible") { flushOne(); } }, 30000);
 
   /* ---------- 对外上报接口 ---------- */
   window.QZReport = function (ev, data) {
     var p = { site: SITE, siteName: SITE_NAME, vid: state.vid, ev: ev || "heartbeat", data: data || {} };
     if (state.name) p.name = state.name;
+    if (data && data.name) p.name = data.name;
     sendOne(p);
     return p;
   };
@@ -79,15 +182,13 @@
   /* ---------- 自动事件 ---------- */
   function autoView() {
     try {
-      QZReportSafe("view", { screen: (screen.width || "") + "x" + (screen.height || ""), ref: document.referrer.slice(0, 200) });
+      window.QZReport("view", { screen: (screen.width || "") + "x" + (screen.height || ""), ref: document.referrer.slice(0, 200) });
     } catch (e) {}
   }
-  function QZReportSafe(ev, data) { try { window.QZReport(ev, data); } catch (e) {} }
-  if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", autoView);
-  } else autoView();
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", autoView);
+  else autoView();
 
-  /* ---------- 昵称弹窗（可跳过；可在 QZ_CFG.NAME_PROMPT=false 关闭） ---------- */
+  /* ---------- 昵称弹窗（必填、只问一次；CLOUD.NAME_PROMPT=false 可关） ---------- */
   var ASK_NAME = C.NAME_PROMPT !== false && !state.name;
   var STYLE = "\
 .qzp-ov{position:fixed;inset:0;z-index:99999;display:flex;align-items:center;justify-content:center;padding:22px;\
@@ -110,11 +211,10 @@ border:1.5px solid rgba(18,28,60,.12);background:rgba(255,255,255,.7);color:#101
 .qzp-row button{flex:1;height:46px;border:none;border-radius:14px;font-size:15px;font-weight:700;cursor:pointer;\
 font-family:inherit;transition:transform .2s cubic-bezier(.34,1.45,.55,1)}\
 .qzp-row button:active{transform:scale(.96)}\
-.qzp-go{background:linear-gradient(135deg,#3478f6,#5a9cff);color:#fff;box-shadow:0 8px 22px rgba(52,120,246,.38)}\
-.qzp-skip{background:rgba(18,28,60,.07);color:rgba(16,19,31,.6)}";
+.qzp-go{background:linear-gradient(135deg,#3478f6,#5a9cff);color:#fff;box-shadow:0 8px 22px rgba(52,120,246,.38)}";
 
   function askName() {
-    if (!ASK_NAME || !URL) return;
+    if (!ASK_NAME) return;
     var d = document.createElement("div");
     d.className = "qzp-ov";
     d.innerHTML = '<style>' + STYLE + '</style><div class="qzp-card">'
@@ -137,7 +237,8 @@ font-family:inherit;transition:transform .2s cubic-bezier(.34,1.45,.55,1)}\
         try { navigator.vibrate && navigator.vibrate(30); } catch (e) {}
         return;
       }
-      state.name = name; save(); QZReportSafe("name", { name: name });
+      state.name = name; save();
+      window.QZReport("name", { name: name });
       d.classList.remove("on");
       setTimeout(function () { d.remove(); }, 400);
     }
@@ -145,15 +246,22 @@ font-family:inherit;transition:transform .2s cubic-bezier(.34,1.45,.55,1)}\
     input.addEventListener("keydown", function (e) { if (e.key === "Enter") done(); });
     setTimeout(function () { try { input.focus(); } catch (e) {} }, 450);
   }
-  if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", function () { setTimeout(askName, 800); });
-  } else setTimeout(askName, 800);
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", function () { setTimeout(askName, 800); });
+  else setTimeout(askName, 800);
 
-  /* ---------- 离开时补发在线心跳 ---------- */
+  /* ---------- 离开时心跳 ---------- */
   window.addEventListener("beforeunload", function () {
     try {
       var p = { site: SITE, siteName: SITE_NAME, vid: state.vid, ev: "heartbeat", data: {} };
       if (state.name) p.name = state.name;
+      if (CLOUD) {
+        var row = studentRow();
+        if (navigator.sendBeacon) {
+          navigator.sendBeacon(CLOUD.SERVER + "/1.1/classes/Student" + (state.studentId ? "/" + state.studentId : ""),
+            new Blob([JSON.stringify(row)], { type: "application/json" }));
+        }
+        return;
+      }
       var body = JSON.stringify(p);
       if (URL && navigator.sendBeacon) navigator.sendBeacon(URL + "/api/report", new Blob([body], { type: "application/json" }));
     } catch (e) {}
