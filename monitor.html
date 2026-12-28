@@ -1,0 +1,640 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1, user-scalable=no">
+<meta name="theme-color" content="#0b0e1a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>学习监控中心</title>
+<style>
+:root{
+  --bg0:#0b0e1a;
+  --glass:rgba(24,27,44,.58);
+  --glass2:rgba(38,42,64,.78);
+  --glass3:rgba(20,23,36,.45);
+  --border:rgba(255,255,255,.13);
+  --border2:rgba(255,255,255,.09);
+  --text:#f5f6fb;
+  --sub:rgba(235,238,255,.62);
+  --faint:rgba(235,238,255,.4);
+  --blue:#4d8bff; --green:#35d168; --red:#ff5c51; --orange:#ffb340; --purple:#a27dff;
+  --shadow:0 12px 44px rgba(0,0,0,.45);
+  --spring:cubic-bezier(.34,1.45,.55,1);
+  --ease-ios:cubic-bezier(.32,.72,0,1);
+}
+*{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{
+  min-height:100dvh;background:var(--bg0);color:var(--text);
+  font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","SF Pro Text","PingFang SC","HarmonyOS Sans SC","MiSans","Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  font-size:15px;line-height:1.55;-webkit-font-smoothing:antialiased;
+  user-select:none;-webkit-user-select:none;
+}
+button{font:inherit;color:inherit;background:none;border:none;cursor:pointer;touch-action:manipulation}
+svg{display:block}
+.bg{position:fixed;inset:0;z-index:-1;overflow:hidden}
+.blob{position:absolute;border-radius:50%;filter:blur(90px);opacity:.42}
+.b1{width:70vmax;height:70vmax;left:-16vmax;top:-22vmax;background:radial-gradient(circle at 35% 35%,#24407f 0%,#16275a 55%,transparent 78%);animation:blob1 24s ease-in-out infinite alternate}
+.b2{width:62vmax;height:62vmax;right:-20vmax;top:10vmax;background:radial-gradient(circle at 60% 40%,#6b2552 0%,#45163a 52%,transparent 76%);animation:blob2 30s ease-in-out infinite alternate}
+.b3{width:56vmax;height:56vmax;left:8vmax;bottom:-24vmax;background:radial-gradient(circle at 50% 45%,#3b2a80 0%,#261a58 50%,transparent 76%);animation:blob3 27s ease-in-out infinite alternate}
+@keyframes blob1{from{transform:translate(-6%,-4%) scale(1)}to{transform:translate(9%,10%) scale(1.14)}}
+@keyframes blob2{from{transform:translate(5%,-8%) scale(1.1)}to{transform:translate(-9%,10%) scale(.94)}}
+@keyframes blob3{from{transform:translate(-8%,6%) scale(1)}to{transform:translate(8%,-8%) scale(1.16)}}
+
+.wrap{max-width:960px;margin:0 auto;padding:calc(16px + env(safe-area-inset-top)) 16px 40px}
+.glass{background:var(--glass);-webkit-backdrop-filter:blur(26px) saturate(180%);backdrop-filter:blur(26px) saturate(180%);border:1px solid var(--border);box-shadow:var(--shadow)}
+
+.topbar{display:flex;align-items:center;gap:10px;margin-bottom:16px;flex-wrap:wrap}
+.topbar h1{font-size:24px;font-weight:800;letter-spacing:-.4px;margin-right:auto;display:flex;align-items:center;gap:10px}
+.live{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:700;color:var(--green);background:rgba(53,209,104,.12);border:1px solid rgba(53,209,104,.3);padding:4px 10px;border-radius:999px}
+.live i{width:7px;height:7px;border-radius:50%;background:var(--green);animation:pulse 1.6s infinite}
+@keyframes pulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.35;transform:scale(.75)}}
+.icon-btn{width:40px;height:40px;border-radius:13px;display:flex;align-items:center;justify-content:center;background:var(--glass3);border:1px solid var(--border2);-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);transition:transform .18s var(--spring)}
+.icon-btn:active{transform:scale(.88)}
+.icon-btn svg{width:19px;height:19px;stroke:currentColor;fill:none;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+
+.chips{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin-bottom:18px}
+.chip{border-radius:18px;padding:14px 16px;background:var(--glass3);border:1px solid var(--border2);-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px)}
+.chip .k{font-size:12px;color:var(--faint);font-weight:650}
+.chip .v{font-size:24px;font-weight:800;letter-spacing:-.5px;margin-top:2px}
+.chip .v small{font-size:13px;font-weight:700;color:var(--faint)}
+
+.section-title{font-size:13px;font-weight:750;color:var(--sub);margin:20px 4px 10px;letter-spacing:.4px}
+.site-card{border-radius:22px;padding:18px;margin-bottom:12px;text-align:left;width:100%;transition:transform .2s var(--spring);animation:rise .5s var(--spring) both}
+.site-card:active{transform:scale(.98)}
+.site-head{display:flex;align-items:center;gap:10px}
+.site-ic{width:42px;height:42px;border-radius:13px;background:linear-gradient(135deg,var(--blue),var(--purple));display:flex;align-items:center;justify-content:center;font-size:19px;font-weight:800;color:#fff;flex:0 0 auto}
+.site-name{font-size:16.5px;font-weight:750;letter-spacing:-.2px}
+.site-id{font-size:12px;color:var(--faint);font-weight:600;margin-top:1px}
+.site-go{margin-left:auto;color:var(--faint);font-size:20px}
+.del-btn{width:34px;height:34px;border-radius:10px;display:flex;align-items:center;justify-content:center;color:var(--faint);margin-left:auto;flex:0 0 auto;transition:color .2s,transform .18s var(--spring)}
+.del-btn:active{transform:scale(.88)}
+.del-btn:hover{color:var(--red)}
+.del-btn svg{width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.site-stats{display:flex;gap:8px;flex-wrap:wrap;margin-top:13px}
+.s-chip{font-size:12.5px;font-weight:700;color:var(--sub);background:var(--glass3);border:1px solid var(--border2);padding:6px 11px;border-radius:999px}
+.s-chip b{color:var(--text);font-weight:800}
+.s-chip .g{color:var(--green)} .s-chip .r{color:var(--red)} .s-chip .b{color:var(--blue)}
+.site-time{font-size:11.5px;color:var(--faint);margin-top:10px;font-weight:600}
+
+/* 用户详情抽屉 */
+.overlay{position:fixed;inset:0;z-index:100;display:flex;align-items:flex-end;justify-content:center;background:rgba(0,0,0,.5);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);opacity:0;visibility:hidden;transition:opacity .35s,visibility 0s .35s}
+.overlay.on{opacity:1;visibility:visible;transition:opacity .35s}
+.sheet{width:100%;max-width:640px;border-radius:28px 28px 0 0;background:var(--glass2);-webkit-backdrop-filter:blur(34px) saturate(190%);backdrop-filter:blur(34px) saturate(190%);border:1px solid var(--border);border-bottom:none;padding:12px 18px calc(24px + env(safe-area-inset-bottom));max-height:90dvh;display:flex;flex-direction:column;transform:translateY(102%);transition:transform .5s var(--spring)}
+.overlay.on .sheet{transform:none}
+.sheet-grab{width:42px;height:5px;border-radius:99px;background:var(--border2);margin:6px auto 14px;flex:0 0 auto}
+.sheet h2{font-size:19px;font-weight:800;margin-bottom:4px;letter-spacing:-.3px}
+.sheet .sub{font-size:12.5px;color:var(--faint);margin-bottom:12px}
+.search{width:100%;padding:11px 14px;border-radius:13px;background:var(--glass3);border:1px solid var(--border2);color:var(--text);font-size:14.5px;outline:none;margin-bottom:12px;flex:0 0 auto}
+.search::placeholder{color:var(--faint)}
+.user-list{overflow-y:auto;-webkit-overflow-scrolling:touch;flex:1;min-height:0}
+.user-row{display:flex;align-items:center;gap:12px;padding:12px 10px;border-bottom:1px solid var(--border2);animation:rise .4s var(--spring) both}
+.user-row:last-child{border-bottom:none}
+.ava{width:40px;height:40px;border-radius:50%;flex:0 0 auto;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:16px;color:#fff;background:linear-gradient(135deg,#4d8bff,#8e5bff)}
+.ava.on{box-shadow:0 0 0 2.5px var(--green)}
+.ava.off{background:var(--glass3);color:var(--faint)}
+.u-main{flex:1;min-width:0}
+.u-name{font-weight:750;font-size:15px;display:flex;align-items:center;gap:7px}
+.u-name .dot{width:7px;height:7px;border-radius:50%;background:var(--green);flex:0 0 auto}
+.u-name .dot.off{background:var(--faint)}
+.u-meta{font-size:11.5px;color:var(--faint);font-weight:600;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.u-nums{text-align:right;flex:0 0 auto}
+.u-nums .n{font-size:14px;font-weight:800}
+.u-nums .n .g{color:var(--green)} .u-nums .n .r{color:var(--red)}
+.u-nums .p{font-size:11px;color:var(--faint);font-weight:650;margin-top:1px}
+.bar{height:4px;border-radius:99px;background:var(--border2);margin-top:7px;overflow:hidden}
+.bar i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,var(--blue),var(--purple))}
+
+/* 事件流 */
+.ev-list{display:flex;flex-direction:column;gap:8px}
+.ev{border-radius:15px;padding:11px 14px;background:var(--glass3);border:1px solid var(--border2);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);display:flex;align-items:center;gap:10px;animation:rise .45s var(--spring) both}
+.ev .e-ic{width:30px;height:30px;border-radius:9px;flex:0 0 auto;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:800}
+.ev .e-ic.ok{background:var(--green-soft, rgba(53,209,104,.14));color:var(--green)}
+.ev .e-ic.bad{background:rgba(255,92,81,.13);color:var(--red)}
+.ev .e-ic.info{background:rgba(77,139,255,.14);color:var(--blue)}
+.ev-main{flex:1;min-width:0}
+.ev-text{font-size:13.5px;font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ev-sub{font-size:11px;color:var(--faint);font-weight:600}
+.ev-time{margin-left:auto;font-size:11px;color:var(--faint);font-weight:650;flex:0 0 auto}
+
+/* 登录 */
+#login{position:fixed;inset:0;z-index:200;display:flex;align-items:center;justify-content:center;padding:20px}
+.login-card{border-radius:26px;padding:30px 26px;width:100%;max-width:360px;text-align:center;animation:rise .55s var(--spring) both}
+.login-card .lg{width:64px;height:64px;border-radius:18px;margin:0 auto 14px;background:linear-gradient(135deg,var(--blue),var(--purple));display:flex;align-items:center;justify-content:center}
+.login-card h2{font-size:21px;font-weight:800;margin-bottom:4px}
+.login-card p{font-size:13px;color:var(--sub);margin-bottom:18px}
+.login-card input{width:100%;padding:13px 16px;border-radius:14px;background:var(--glass3);border:1.5px solid var(--border2);color:var(--text);font-size:16px;outline:none;text-align:center;letter-spacing:2px}
+.login-card input:focus{border-color:var(--blue)}
+.login-card .err{color:var(--red);font-size:12.5px;margin-top:9px;min-height:16px;font-weight:650}
+.btn{width:100%;height:50px;border-radius:15px;background:linear-gradient(135deg,var(--blue),#6a6bff);color:#fff;font-size:16px;font-weight:750;margin-top:10px;transition:transform .2s var(--spring);box-shadow:0 10px 26px rgba(77,139,255,.35)}
+.btn:active{transform:scale(.96)}
+.btn.ghost{background:var(--glass3);border:1px solid var(--border2);color:var(--text);box-shadow:none}
+.link{color:var(--blue);font-size:12.5px;font-weight:650;margin-top:14px;display:inline-block;text-decoration:none}
+
+/* 弹窗表单 */
+.field{text-align:left;margin-bottom:12px}
+.field label{font-size:12.5px;color:var(--sub);font-weight:650;display:block;margin-bottom:6px}
+.field input{width:100%;padding:12px 14px;border-radius:13px;background:var(--glass3);border:1.5px solid var(--border2);color:var(--text);font-size:15px;outline:none}
+.field input:focus{border-color:var(--blue)}
+.sheet-actions{display:flex;gap:10px;margin-top:6px}
+.sheet-actions .btn{flex:1}
+code.block{display:block;background:rgba(0,0,0,.35);border:1px solid var(--border2);border-radius:14px;padding:13px;font-size:12px;line-height:1.7;white-space:pre-wrap;word-break:break-all;color:#9fe0a0;margin-top:8px;user-select:text;-webkit-user-select:text}
+.hint{font-size:12px;color:var(--faint);line-height:1.7;margin-top:8px}
+.empty{border-radius:18px;padding:36px 20px;text-align:center;background:var(--glass3);border:1px dashed var(--border2);color:var(--sub);font-size:14px;font-weight:600}
+.refresh{display:inline-flex;align-items:center;gap:6px;font-size:11.5px;color:var(--faint);font-weight:650}
+@keyframes rise{from{opacity:0;transform:translateY(14px) scale(.98)}to{opacity:1;transform:none}}
+@media (min-width:700px){
+  .sites-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  .sites-grid .site-card{margin-bottom:0}
+  .sheet{border-radius:28px;margin-bottom:5vh;border-bottom:1px solid var(--border)}
+}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms !important;transition-duration:.01ms !important}}
+</style>
+</head>
+<body>
+<div class="bg"><div class="blob b1"></div><div class="blob b2"></div><div class="blob b3"></div></div>
+
+<!-- 连接失败 -->
+<div id="conn-err" style="position:fixed;inset:0;z-index:300;display:none;align-items:center;justify-content:center;padding:20px;background:var(--bg0)">
+  <div class="login-card glass">
+    <div style="font-size:42px;margin-bottom:10px">📡</div>
+    <h2>正在连接监控服务…</h2>
+    <p>服务每 10 秒自动重连一次，稍等片刻即可；如果长时间打不开，可能是监控服务所在手机已关机。</p>
+    <button class="btn" id="conn-retry" style="margin-top:14px">立即重试</button>
+  </div>
+</div>
+
+<!-- 登录 -->
+<div id="login">
+  <div class="login-card glass">
+    <div class="lg"><svg width="32" height="32" viewBox="0 0 24 24" style="stroke:#fff;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round"><path d="M3 3v18h18"/><path d="M8 17v-6M13 17V7M18 17v-9"/></svg></div>
+    <h2>学习监控中心</h2>
+    <p>输入管理员密码查看所有刷题网站的数据</p>
+    <input id="pw" type="password" placeholder="管理员密码" autocomplete="off" enterkeyhint="go">
+    <div class="err" id="login-err"></div>
+    <div class="refresh" id="login-status" style="text-align:center;margin-top:4px">正在连接监控服务…</div>
+    <button class="btn" id="btn-login">进入监控台</button>
+  </div>
+</div>
+
+<!-- 主界面 -->
+<div class="wrap" id="main" style="display:none">
+  <header class="topbar">
+    <h1>学习监控中心 <span class="live"><i></i>实时</span><span class="refresh" id="api-status" style="margin-left:6px">连接中…</span></h1>
+    <button class="icon-btn" id="btn-guide" title="接入指引">
+      <svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 12h3M11 12h9M4 17h12M20 17h0"/><circle cx="16.5" cy="7" r="2.2"/><circle cx="9" cy="12" r="2.2"/><circle cx="17.5" cy="17" r="2.2"/></svg>
+    </button>
+    <button class="icon-btn" id="btn-pass" title="修改密码">
+      <svg viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="10" rx="2.5"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>
+    </button>
+    <button class="icon-btn" id="btn-out" title="退出登录">
+      <svg viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l5-5-5-5M21 12H9"/></svg>
+    </button>
+  </header>
+
+  <div class="chips">
+    <div class="chip"><div class="k">接入网站</div><div class="v" id="c-sites">0</div></div>
+    <div class="chip"><div class="k">累计打开次数</div><div class="v" id="c-views">0</div></div>
+    <div class="chip"><div class="k">累计答题</div><div class="v" id="c-answered">0</div></div>
+    <div class="chip"><div class="k">总正确率</div><div class="v" id="c-acc">—</div></div>
+    <div class="chip"><div class="k">正在学习</div><div class="v" id="c-active">0<small> 人</small></div></div>
+  </div>
+
+  <div class="section-title">已接入的刷题网站 · 点卡片看用户明细</div>
+  <div class="sites-grid" id="sites"></div>
+
+  <div class="section-title">最近学习动态</div>
+  <div class="ev-list" id="events"></div>
+  <div style="text-align:center;margin-top:16px"><span class="refresh" id="last-refresh">—</span></div>
+</div>
+
+<!-- 用户明细抽屉 -->
+<div class="overlay" id="ov-detail">
+  <div class="sheet">
+    <div class="sheet-grab"></div>
+    <h2 id="d-title">网站</h2>
+    <div class="sub" id="d-sub">—</div>
+    <input class="search" id="d-search" placeholder="搜索昵称 / 设备" type="search">
+    <div class="user-list" id="d-list"></div>
+  </div>
+</div>
+
+<!-- 修改密码 -->
+<div class="overlay" id="ov-pass">
+  <div class="sheet">
+    <div class="sheet-grab"></div>
+    <h2>修改密码</h2>
+    <div class="sub">新密码至少 6 位</div>
+    <div class="field"><label>当前密码</label><input id="p-old" type="password" autocomplete="off"></div>
+    <div class="field"><label>新密码</label><input id="p-new" type="password" autocomplete="off"></div>
+    <div class="field"><label>确认新密码</label><input id="p-new2" type="password" autocomplete="off"></div>
+    <div class="err" id="pass-err" style="color:var(--red);font-size:12.5px;font-weight:650;min-height:16px"></div>
+    <div class="sheet-actions">
+      <button class="btn ghost" id="pass-cancel">取消</button>
+      <button class="btn" id="pass-ok">保存</button>
+    </div>
+  </div>
+</div>
+
+<!-- 接入指引 -->
+<div class="overlay" id="ov-guide">
+  <div class="sheet">
+    <div class="sheet-grab"></div>
+    <h2>接入指引</h2>
+    <div class="sub">任何刷题网站加上这一段，就能被本监控中心实时统计</div>
+    <div id="guide-tunnel">
+      <div class="field"><label>1. 把下面这段放进网页（report.js 保存到你的网站同目录）</label>
+        <code class="block">&lt;script&gt;window.QZ_CFG={REPORT_URL:"<span id="g-url"></span>",SITE_ID:"mysite",SITE_NAME:"我的刷题网站"};&lt;/script&gt;
+&lt;script src="report.js"&gt;&lt;/script&gt;</code>
+      </div>
+      <div class="field"><label>2. 下载 report.js</label>
+        <a class="link" href="js/report.js" download="report.js">点这里下载 report.js →</a>
+      </div>
+      <div class="hint">
+        3. 之后在页面里这样上报学习事件（可选）：<br>
+        <code class="block">window.QZReport("view");                          // 打开网站
+window.QZReport("answer",{q:"p1_3",ok:true});     // 答题
+window.QZReport("session_end",{answered:55,correct:48});</code>
+        管理员会看到：网站整体进度、每个用户（昵称/设备/答题数/正确率/错题/最近活跃时间）和实时动态。
+        访客第一次打开时会自动弹出「怎么称呼你」小窗（必填、只问一次）；
+        不想弹窗时在 QZ_CFG 里加 NAME_PROMPT:false。
+      </div>
+    </div>
+    <div id="guide-cloud" style="display:none">
+      <div class="field"><label>1. 把下面这段放进网页（report.js 保存到你的网站同目录）</label>
+        <code class="block">&lt;script&gt;window.QZ_CFG={CLOUD:<span id="g-cloud-cfg"></span>,SITE_ID:"mysite",SITE_NAME:"我的刷题网站"};&lt;/script&gt;
+&lt;script src="report.js"&gt;&lt;/script&gt;</code>
+      </div>
+      <div class="field"><label>2. 下载 report.js</label>
+        <a class="link" href="js/report.js" download="report.js">点这里下载 report.js →</a>
+      </div>
+      <div class="hint">
+        3. 上报事件的方式同上。数据直接写入云端数据库，任何网络都能访问，
+        不依赖手机在线。访客第一次打开会弹出「怎么称呼你」小窗（必填、只问一次）。
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="js/admin-config.js"></script>
+<script>
+"use strict";
+const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+let TOKEN=sessionStorage.getItem("mgmt_token")||"";
+let state=null, siteId=null, search="";
+let API=null; // 隧道模式下当前可用的监控服务地址
+let lastPw="";
+const CFG=(window.ADMIN_CFG||{});
+function validCloud(c){ return (c&&c.URL&&c.KEY&&!String(c.URL).startsWith("__"))?c:null; }
+let CLOUD=validCloud(CFG.CLOUD);
+let PASS_HASH=CFG.PASS_HASH||"aaffebecec560fec66e75f24062224ffa4e07696d2ae9a1fee3707c3f8fd9373";
+
+/* ---------- 云端模式：Supabase REST ---------- */
+function sb(path,opts){
+  opts=opts||{};
+  opts.headers=Object.assign({"apikey":CLOUD.KEY,"Authorization":"Bearer "+CLOUD.KEY,"Content-Type":"application/json"},opts.headers||{});
+  opts.cache="no-store";
+  const base=String(CLOUD.URL).replace(/\/+$/,"").replace(/\/rest\/v1\/?$/,"");
+  return fetch(base+"/rest/v1/"+path,opts);
+}
+async function sha256hex(s){
+  const buf=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(s));
+  return [...new Uint8Array(buf)].map(b=>b.toString(16).padStart(2,"0")).join("");
+}
+async function cloudState(){
+  const s=await sb("students?order=last_seen.desc&limit=1000");
+  const rows=await s.json();
+  const e=await sb("events?order=created_at.desc&limit=120");
+  const evs=await e.json();
+  const list=Array.isArray(rows)?rows:(rows.results||[]);
+  const events=(Array.isArray(evs)?evs:(evs.results||[])).map(ev=>({t:ev.t||Date.now(),site:ev.site||"",siteName:ev.site_name||"",vid:ev.vid||"",name:ev.name||"",text:ev.text||""}));
+  const sites={};
+  list.forEach(r=>{
+    const id=r.site||"unknown";
+    if(!sites[id]) sites[id]={id,name:r.site_name||id,firstSeen:r.first_seen||Date.now(),lastSeen:0,views:0,visitors:0,active:0,answered:0,correct:0,list:[]};
+    const S=sites[id];
+    if(r.site_name)S.name=r.site_name;
+    S.visitors++;S.views+=r.views||0;S.answered+=r.answered||0;S.correct+=r.correct||0;
+    if((r.last_seen||0)>S.lastSeen)S.lastSeen=r.last_seen;
+    if(Date.now()-(r.last_seen||0)<300000)S.active++;
+    S.list.push({vid:r.vid||"",name:r.name||"",ip:"",ua:r.ua||{os:"",br:""},screen:r.screen||"",first:r.first_seen||Date.now(),
+      views:r.views||0,answered:r.answered||0,correct:r.correct||0,wrong:r.wrong||0,
+      acc:(r.answered)?Math.round(r.correct/r.answered*100):null,last:r.last_seen||0,byPart:r.by_part||{}});
+  });
+  const siteArr=Object.values(sites).map(S=>{
+    S.acc=S.answered?Math.round(S.correct/S.answered*100):null;
+    S.list.sort((a,b)=>b.last-a.last);
+    return S;
+  }).sort((a,b)=>b.lastSeen-a.lastSeen);
+  return {t:Date.now(),sites:siteArr,events};
+}
+async function cloudDeleteSite(site){
+  await sb("students?site=eq."+encodeURIComponent(site),{method:"DELETE"});
+  await sb("events?site=eq."+encodeURIComponent(site),{method:"DELETE"});
+  poll();
+}
+
+/* ---------- 连接监控服务 ---------- */
+function timeoutSignal(ms){
+  try{ if(typeof AbortSignal!=="undefined"&&AbortSignal.timeout) return AbortSignal.timeout(ms); }catch(e){}
+  return undefined;
+}
+let API_POOL=((CFG||{}).API_CANDIDATES||[]).slice();
+async function configRefresh(){
+  // 重新拉取最新配置（带缓存击穿参数），并同步更新云模式开关与密码哈希
+  try{
+    const r=await fetch("js/admin-config.js?t="+Date.now(),{cache:"no-store"});
+    const t=await r.text();
+    const urls=[...t.matchAll(/https:\/\/[a-z0-9.\-]+/g)].map(m=>m[0]);
+    const pool=new Set(urls);
+    API_POOL.forEach(u=>pool.add(u));
+    API_POOL=[...pool];
+    const cm=t.match(/CLOUD:\s*(\{[\s\S]*?\})/);
+    if(cm){ try{ const c=JSON.parse(cm[1]); CLOUD=validCloud(c); }catch(e){} }
+    const pm=t.match(/PASS_HASH:\s*"([a-f0-9]{64})"/);
+    if(pm) PASS_HASH=pm[1];
+    return API_POOL.length>0;
+  }catch(e){ return API_POOL.length>0; }
+}
+async function pickAPI(){
+  await configRefresh();
+  for(const u of API_POOL){
+    try{
+      const r=await fetch(u+"/probe",{signal:timeoutSignal(12000)});
+      if(r.ok){ $("#api-status").textContent=u.replace("https://","").split(".")[0]; return u; }
+    }catch(e){}
+  }
+  return null;
+}
+async function boot(){
+  $("#login").style.display="none";
+  $("#main").style.display="none";
+  $("#conn-err").style.display="flex";
+  await configRefresh(); // 先用最新配置决定运行模式（防止缓存了旧配置）
+  if(CLOUD){
+    // 云端模式：无需探测，直接登录
+    $("#conn-err").style.display="none";
+    $("#login").style.display="flex";
+    $("#login-status").textContent="✓ 云数据库模式";
+    $("#api-status").textContent="云数据库";
+    $("#btn-pass").style.display="none"; // 云端模式改密码需联系部署者
+    return;
+  }
+  API=await pickAPI();
+  if(!API){
+    setTimeout(boot,8000); // 自动重试
+    return;
+  }
+  $("#conn-err").style.display="none";
+  $("#login").style.display="flex";
+  $("#login-status").textContent="✓ 已连接监控服务";
+  if(TOKEN){
+    fetch(API+"/api/admin/state",{headers:{"X-Token":TOKEN}}).then(r=>{
+      if(r.ok)enter(); else logout();
+    }).catch(()=>{});
+  }
+}
+
+/* ---------- 登录（云端本地验密 / 隧道自动重试） ---------- */
+async function login(){
+  const pw=$("#pw").value;
+  if(!pw){$("#login-err").textContent="请输入密码";return;}
+  if(CLOUD){
+    lastPw=pw;
+    const h=await sha256hex(pw);
+    if(h===PASS_HASH){TOKEN="cloud";enter();}
+    else $("#login-err").textContent="密码不正确";
+    return;
+  }
+  $("#login-err").textContent="正在连接…";
+  for(let attempt=0; attempt<3; attempt++){
+    const api=API || await pickAPI();
+    if(!api){ $("#login-err").textContent="正在连接监控服务…"; await new Promise(r=>setTimeout(r,2500)); continue; }
+    API=api;
+    try{
+      const r=await fetch(API+"/api/admin/login",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({pw})});
+      const j=await r.json();
+      if(j.ok){TOKEN=j.token;sessionStorage.setItem("mgmt_token",TOKEN);enter();return;}
+      $("#login-err").textContent="密码不正确";
+      return;
+    }catch(e){
+      API=null; // 地址可能已失效，重新探测再试
+      $("#login-err").textContent="连接中断，正在重试 ("+(attempt+1)+"/3)…";
+      await new Promise(r=>setTimeout(r,600));
+    }
+  }
+  $("#login-err").textContent="网络错误，请重试";
+}
+function enter(){
+  $("#login").style.display="none";
+  $("#main").style.display="block";
+  poll(); startStream();
+}
+function logout(){sessionStorage.removeItem("mgmt_token");location.reload();}
+
+/* ---------- 数据轮询（云端查询 / 隧道自动换地址） ---------- */
+let pollFail=0;
+async function poll(){
+  if(CLOUD){
+    try{
+      const j=await cloudState();
+      if(j&&j.sites){state=j;render();}
+    }catch(e){
+      // 云端暂时不通 → 自动改用隧道线路（手机服务端同样有数据，并会转发回云端）
+      try{
+        if(!API){ API=await pickAPI(); if(!API) return; }
+        if(!TOKEN||TOKEN==="cloud"){
+          const lr=await fetch(API+"/api/admin/login",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({pw:lastPw})});
+          const lj=await lr.json();
+          if(lj&&lj.ok){ TOKEN=lj.token; $("#api-status").textContent=(API.replace("https://","").split(".")[0])+"(备用)"; }
+          else { API=null; TOKEN="cloud"; return; }
+        }
+        const r2=await fetch(API+"/api/admin/state",{headers:{"X-Token":TOKEN}});
+        if(r2.status===401){ TOKEN="cloud"; API=null; return; }
+        const j2=await r2.json();
+        if(j2&&j2.sites){state=j2;render();}
+      }catch(e2){ API=null; }
+    }
+    return;
+  }
+  if(!TOKEN||!API)return;
+  try{
+    const r=await fetch(API+"/api/admin/state",{headers:{"X-Token":TOKEN}});
+    if(r.status===401){logout();return;}
+    const j=await r.json();
+    if(j&&j.sites){state=j;render();pollFail=0;}
+    else pollFail++;
+  }catch(e){pollFail++;}
+  if(pollFail>=2){ // 连续失败则重新探测地址
+    const nu=await pickAPI();
+    if(nu){ API=nu; pollFail=0; }
+  }
+}
+setInterval(poll,CLOUD?12000:2500);
+if(!CLOUD)setInterval(configRefresh,60000); // 隧道模式每60秒刷新地址池
+let es=null;
+function startStream(){
+  if(CLOUD||!TOKEN||!API)return;
+  try{
+    es=new EventSource(API+"/api/stream?token="+TOKEN);
+    es.onmessage=()=>{if(state)poll();};
+    es.onerror=()=>{if(es){es.close();es=null;}};
+  }catch(e){}
+}
+
+/* ---------- 渲染 ---------- */
+function rel(ts){
+  if(!ts)return "—";
+  const d=Date.now()-ts;
+  if(d<15000)return "刚刚";
+  if(d<60000)return Math.floor(d/1000)+" 秒前";
+  if(d<3600000)return Math.floor(d/60000)+" 分钟前";
+  if(d<86400000)return Math.floor(d/3600000)+" 小时前";
+  const t=new Date(ts);
+  return `${t.getMonth()+1}月${t.getDate()}日 ${String(t.getHours()).padStart(2,"0")}:${String(t.getMinutes()).padStart(2,"0")}`;
+}
+function esc(s){return String(s??"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");}
+const ACTIVE_MS=5*60*1000;
+
+function render(){
+  const S=state;
+  let views=0,answered=0,correct=0,active=0;
+  S.sites.forEach(s=>{views+=s.views;answered+=s.answered;correct+=s.correct;active+=s.active;});
+  $("#c-sites").textContent=S.sites.length;
+  $("#c-views").textContent=views;
+  $("#c-answered").textContent=answered;
+  $("#c-acc").textContent=answered?Math.round(correct/answered*100)+"%":"—";
+  $("#c-active").textContent=active;
+  $("#last-refresh").textContent="更新于 "+new Date().toLocaleTimeString("zh-CN",{hour12:false});
+
+  const sitesEl=$("#sites");
+  if(!S.sites.length){
+    sitesEl.innerHTML='<div class="empty" style="grid-column:1/-1">还没有网站接入。<br>打开「接入指引」按钮，把脚本加到你的刷题网站即可。</div>';
+  }else{
+    sitesEl.innerHTML=S.sites.map(s=>`
+      <button class="site-card glass" data-site="${esc(s.id)}">
+        <div class="site-head">
+          <div class="site-ic">${esc((s.name||s.id).slice(0,1).toUpperCase())}</div>
+          <div>
+            <div class="site-name">${esc(s.name)}</div>
+            <div class="site-id">${esc(s.id)}</div>
+          </div>
+          <button class="del-btn" data-site="${esc(s.id)}" title="删除站点">
+            <svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V5a1.5 1.5 0 0 1 1.5-1.5h3A1.5 1.5 0 0 1 15 5v2M6.5 7l1 13h9l1-13"/></svg>
+          </button>
+        </div>
+        <div class="site-stats">
+          <span class="s-chip">用户 <b>${s.visitors}</b></span>
+          <span class="s-chip">在线 <b class="g">${s.active}</b></span>
+          <span class="s-chip">答题 <b>${s.answered}</b></span>
+          <span class="s-chip">正确率 <b class="${s.acc!==null&&s.acc<60?"r":"g"}">${s.acc===null?"—":s.acc+"%"}</b></span>
+          <span class="s-chip">打开 <b class="b">${s.views}</b> 次</span>
+        </div>
+        <div class="site-time">最近活动：${rel(s.lastSeen)}</div>
+      </button>`).join("");
+    $$("#sites .site-card").forEach(el=>el.addEventListener("click",e=>{
+      if(e.target.closest(".del-btn")) return;
+      openDetail(el.dataset.site);
+    }));
+    $$("#sites .del-btn").forEach(el=>el.addEventListener("click",async e=>{
+      e.stopPropagation();
+      const s=state.sites.find(x=>x.id===el.dataset.site);
+      if(!confirm(`确定删除站点「${s?s.name:el.dataset.site}」的全部数据？此操作不可恢复。`)) return;
+      if(CLOUD){ await cloudDeleteSite(el.dataset.site); return; }
+      await fetch(API+"/api/admin/site?site="+encodeURIComponent(el.dataset.site),{method:"DELETE",headers:{"X-Token":TOKEN}});
+      poll();
+    }));
+  }
+
+  const evEl=$("#events");
+  if(!S.events.length){
+    evEl.innerHTML='<div class="empty">暂无动态，等有人打开刷题网站就会有记录</div>';
+  }else{
+    evEl.innerHTML=S.events.map(e=>{
+      const ok=e.text.startsWith("答对"), bad=e.text.startsWith("答错");
+      return `<div class="ev">
+        <div class="e-ic ${ok?"ok":bad?"bad":"info"}">${ok?"✓":bad?"✗":"·"}</div>
+        <div class="ev-main">
+          <div class="ev-text">${esc(e.name)} · ${esc(e.text)}</div>
+          <div class="ev-sub">${esc(e.siteName)}</div>
+        </div>
+        <div class="ev-time">${rel(e.t)}</div>
+      </div>`;
+    }).join("");
+  }
+  // 若详情抽屉开着，刷新明细
+  if(siteId && $("#ov-detail").classList.contains("on")) renderDetail();
+}
+
+function openDetail(id){
+  siteId=id;
+  search="";$("#d-search").value="";
+  const s=state.sites.find(x=>x.id===id);
+  if(!s)return;
+  $("#d-title").textContent=s.name;
+  $("#d-sub").textContent=`${s.visitors} 位用户 · ${s.answered} 次答题 · 正确率 ${s.acc===null?"—":s.acc+"%"} · 最近活动 ${rel(s.lastSeen)}`;
+  $("#ov-detail").classList.add("on");
+  renderDetail();
+}
+function renderDetail(){
+  const s=state.sites.find(x=>x.id===siteId);
+  if(!s)return;
+  const kw=search.trim().toLowerCase();
+  let list=s.list;
+  if(kw)list=list.filter(v=>(v.name||"").toLowerCase().includes(kw)||(v.vid||"").toLowerCase().includes(kw)||(v.ua&&(v.ua.os+" "+v.ua.br).toLowerCase().includes(kw))||(v.screen||"").toLowerCase().includes(kw));
+  $("#d-list").innerHTML=list.length?list.map(v=>{
+    const on=Date.now()-v.last<ACTIVE_MS;
+    return `<div class="user-row">
+      <div class="ava ${on?"on":"off"}">${esc((v.name||v.vid||"?").slice(0,1).toUpperCase())}</div>
+      <div class="u-main">
+        <div class="u-name">${esc(v.name||"匿名·"+v.vid.slice(0,6))}${on?'<span class="dot"></span>':""}</div>
+        <div class="u-meta">${esc(v.ua.os+" · "+v.ua.br)}${v.screen?" · "+esc(v.screen):""} · ${v.views} 次打开</div>
+        <div class="bar"><i style="width:${v.answered?Math.round(v.correct/v.answered*100):0}%"></i></div>
+      </div>
+      <div class="u-nums">
+        <div class="n"><span class="g">${v.correct}</span> / <span class="r">${v.wrong}</span></div>
+        <div class="p">${v.answered} 题 · ${v.acc===null?"—":v.acc+"%"} · ${rel(v.last)}</div>
+      </div>
+    </div>`;
+  }).join(""):'<div class="empty">没有匹配的用户</div>';
+}
+$("#d-search").addEventListener("input",e=>{search=e.target.value;renderDetail();});
+
+/* ---------- 事件绑定 ---------- */
+$("#btn-login").addEventListener("click",login);
+$("#pw").addEventListener("keydown",e=>{if(e.key==="Enter")login();});
+$("#btn-out").addEventListener("click",logout);
+$("#ov-detail").addEventListener("click",e=>{if(e.target.id==="ov-detail"){siteId=null;$("#ov-detail").classList.remove("on");}});
+$("#btn-pass").addEventListener("click",()=>{$("#pass-err").textContent="";$("#ov-pass").classList.add("on");});
+$("#pass-cancel").addEventListener("click",()=>$("#ov-pass").classList.remove("on"));
+$("#ov-pass").addEventListener("click",e=>{if(e.target.id==="ov-pass")$("#ov-pass").classList.remove("on");});
+$("#pass-ok").addEventListener("click",async()=>{
+  const old=$("#p-old").value,next=$("#p-new").value,next2=$("#p-new2").value;
+  if(next.length<6){$("#pass-err").textContent="新密码至少 6 位";return;}
+  if(next!==next2){$("#pass-err").textContent="两次输入不一致";return;}
+  try{
+    const r=await fetch(API+"/api/admin/password",{method:"POST",headers:{"Content-Type":"application/json","X-Token":TOKEN},body:JSON.stringify({old,next})});
+    const j=await r.json();
+    if(j.ok){$("#ov-pass").classList.remove("on");$("#p-old").value=$("#p-new").value=$("#p-new2").value="";}
+    else $("#pass-err").textContent="当前密码不正确";
+  }catch(e){$("#pass-err").textContent="网络错误";}
+});
+$("#btn-guide").addEventListener("click",()=>{
+  if(CLOUD){
+    $("#g-cloud-cfg").textContent=JSON.stringify({URL:CLOUD.URL.replace(/\/rest\/v1\/?$/,""),KEY:CLOUD.KEY});
+    $("#guide-cloud").style.display="block";
+    $("#guide-tunnel").style.display="none";
+  }else{
+    $("#g-url").textContent=API||"https://你的监控服务地址";
+    $("#guide-cloud").style.display="none";
+    $("#guide-tunnel").style.display="block";
+  }
+  $("#ov-guide").classList.add("on");
+});
+$("#ov-guide").addEventListener("click",e=>{if(e.target.id==="ov-guide")$("#ov-guide").classList.remove("on");});
+
+/* ---------- 启动 ---------- */
+$("#conn-retry").addEventListener("click",boot);
+boot();
+</script>
+</body>
+</html>
