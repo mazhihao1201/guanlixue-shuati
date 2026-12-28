@@ -290,7 +290,7 @@ async function pickAPI(){
   await configRefresh();
   for(const u of API_POOL){
     try{
-      const r=await fetch(u+"/probe",{signal:timeoutSignal(6000)});
+      const r=await fetch(u+"/probe",{signal:timeoutSignal(12000)});
       if(r.ok){ $("#api-status").textContent=u.replace("https://","").split(".")[0]; return u; }
     }catch(e){}
   }
