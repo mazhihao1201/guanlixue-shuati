@@ -275,7 +275,7 @@ window.QZReport("session_end",{answered:55,correct:48});</code>
   </div>
 </div>
 
-<script src="js/admin-config.js"></script>
+<script src="js/admin-config.js?v=3"></script>
 <script>
 "use strict";
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
@@ -293,6 +293,7 @@ function sb(path,opts){
   opts=opts||{};
   opts.headers=Object.assign({"apikey":CLOUD.KEY,"Authorization":"Bearer "+CLOUD.KEY,"Content-Type":"application/json"},opts.headers||{});
   opts.cache="no-store";
+  if(!opts.signal) opts.signal=timeoutSignal(15000);
   const base=String(CLOUD.URL).replace(/\/+$/,"").replace(/\/rest\/v1\/?$/,"");
   return fetch(base+"/rest/v1/"+path,opts);
 }
@@ -340,9 +341,9 @@ function timeoutSignal(ms){
 }
 let API_POOL=((CFG||{}).API_CANDIDATES||[]).slice();
 async function configRefresh(){
-  // 重新拉取最新配置（带缓存击穿参数），并同步更新云模式开关与密码哈希
+  // 重新拉取最新配置（带缓存击穿参数+超时），并同步更新云模式开关与密码哈希
   try{
-    const r=await fetch("js/admin-config.js?t="+Date.now(),{cache:"no-store"});
+    const r=await fetch("js/admin-config.js?t="+Date.now(),{cache:"no-store",signal:timeoutSignal(8000)});
     const t=await r.text();
     const urls=[...t.matchAll(/https:\/\/[a-z0-9.\-]+/g)].map(m=>m[0]);
     const pool=new Set(urls);
@@ -359,7 +360,7 @@ async function pickAPI(){
   await configRefresh();
   for(const u of API_POOL){
     try{
-      const r=await fetch(u+"/probe",{signal:timeoutSignal(12000)});
+      const r=await fetch(u+"/probe",{signal:timeoutSignal(6000)});
       if(r.ok){ $("#api-status").textContent=u.replace("https://","").split(".")[0]; return u; }
     }catch(e){}
   }
@@ -369,16 +370,27 @@ async function boot(){
   $("#login").style.display="none";
   $("#main").style.display="none";
   $("#conn-err").style.display="flex";
-  await configRefresh(); // 先用最新配置决定运行模式（防止缓存了旧配置）
-  if(CLOUD){
-    // 云端模式：无需探测，直接登录
+  // 1) 页面自带配置（script 标签已加载）如果有云模式 → 立即出登录页，不卡启动
+  if(validCloud(CFG.CLOUD)){
     $("#conn-err").style.display="none";
     $("#login").style.display="flex";
     $("#login-status").textContent="✓ 云数据库模式";
     $("#api-status").textContent="云数据库";
-    $("#btn-pass").style.display="none"; // 云端模式改密码需联系部署者
+    $("#btn-pass").style.display="none";
+    configRefresh(); // 后台静默更新备用线路池
     return;
   }
+  // 2) 自带配置无云模式（旧缓存）→ 最多等 6 秒拉新配置
+  await Promise.race([configRefresh(), new Promise(r=>setTimeout(()=>r(false),6000))]);
+  if(CLOUD){
+    $("#conn-err").style.display="none";
+    $("#login").style.display="flex";
+    $("#login-status").textContent="✓ 云数据库模式";
+    $("#api-status").textContent="云数据库";
+    $("#btn-pass").style.display="none";
+    return;
+  }
+  // 3) 确实没有云配置 → 老式隧道模式
   API=await pickAPI();
   if(!API){
     setTimeout(boot,8000); // 自动重试
