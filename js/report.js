@@ -132,7 +132,15 @@
   function sendOne(p) {
     if (CLOUD) {
       applyAgg(p.ev, p.data || {});
-      cloudSendEvent(p).catch(function () { if (queue.length < 60) { queue.push(p); save(); } });
+      cloudSendEvent(p).then(function (r) {
+        if (!r || !r.ok) throw new Error("bad");
+      }).catch(function () {
+        // 云端不通 → 走隧道备用通道（手机服务端会转发回云端）
+        var urls = [URL].concat(BACKUPS).filter(Boolean);
+        if (urls.length) {
+          postTo(urls[0], p).then(function (ok) { if (!ok) tryRest(urls, 1, p); });
+        } else if (queue.length < 60) { queue.push(p); save(); }
+      });
       cloudSyncStudent().catch(function () {});
       return;
     }
