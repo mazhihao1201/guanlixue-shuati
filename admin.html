@@ -284,7 +284,9 @@ let state=null, siteId=null, search="";
 let API=null; // 隧道模式下当前可用的监控服务地址
 let lastPw="";
 const CFG=(window.ADMIN_CFG||{});
-const CLOUD=(CFG.CLOUD&&CFG.CLOUD.URL&&CFG.CLOUD.KEY&&!String(CFG.CLOUD.URL).startsWith("__"))?CFG.CLOUD:null;
+function validCloud(c){ return (c&&c.URL&&c.KEY&&!String(c.URL).startsWith("__"))?c:null; }
+let CLOUD=validCloud(CFG.CLOUD);
+let PASS_HASH=CFG.PASS_HASH||"aaffebecec560fec66e75f24062224ffa4e07696d2ae9a1fee3707c3f8fd9373";
 
 /* ---------- 云端模式：Supabase REST ---------- */
 function sb(path,opts){
@@ -338,7 +340,7 @@ function timeoutSignal(ms){
 }
 let API_POOL=((CFG||{}).API_CANDIDATES||[]).slice();
 async function configRefresh(){
-  // 重新拉取最新地址配置（带缓存击穿参数），合并进候选池
+  // 重新拉取最新配置（带缓存击穿参数），并同步更新云模式开关与密码哈希
   try{
     const r=await fetch("js/admin-config.js?t="+Date.now(),{cache:"no-store"});
     const t=await r.text();
@@ -346,6 +348,10 @@ async function configRefresh(){
     const pool=new Set(urls);
     API_POOL.forEach(u=>pool.add(u));
     API_POOL=[...pool];
+    const cm=t.match(/CLOUD:\s*(\{[\s\S]*?\})/);
+    if(cm){ try{ const c=JSON.parse(cm[1]); CLOUD=validCloud(c); }catch(e){} }
+    const pm=t.match(/PASS_HASH:\s*"([a-f0-9]{64})"/);
+    if(pm) PASS_HASH=pm[1];
     return API_POOL.length>0;
   }catch(e){ return API_POOL.length>0; }
 }
@@ -363,6 +369,7 @@ async function boot(){
   $("#login").style.display="none";
   $("#main").style.display="none";
   $("#conn-err").style.display="flex";
+  await configRefresh(); // 先用最新配置决定运行模式（防止缓存了旧配置）
   if(CLOUD){
     // 云端模式：无需探测，直接登录
     $("#conn-err").style.display="none";
@@ -394,7 +401,7 @@ async function login(){
   if(CLOUD){
     lastPw=pw;
     const h=await sha256hex(pw);
-    if(h===CFG.PASS_HASH){TOKEN="cloud";enter();}
+    if(h===PASS_HASH){TOKEN="cloud";enter();}
     else $("#login-err").textContent="密码不正确";
     return;
   }
