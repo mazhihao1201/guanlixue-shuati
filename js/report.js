@@ -105,22 +105,30 @@ font-family:inherit;transition:transform .2s cubic-bezier(.34,1.45,.55,1)}\
     var d = document.createElement("div");
     d.className = "qzp-ov";
     d.innerHTML = '<style>' + STYLE + '</style><div class="qzp-card">'
-      + '<div class="qzp-emoji">👋</div><h3>怎么称呼你？</h3>'
-      + '<p>写下学号或昵称，老师能在后台看到你的学习进度（可跳过）</p>'
+      + '<div class="qzp-emoji">👋</div><h3>先介绍一下自己</h3>'
+      + '<p>填写学号或昵称后才能开始刷题，老师会看到你的学习进度（只需填写一次）</p>'
       + '<input maxlength="16" placeholder="例如：张三 / 20230101" enterkeyhint="done">'
-      + '<div class="qzp-row"><button class="qzp-skip">跳过</button><button class="qzp-go">开始学习</button></div>'
+      + '<div class="qzp-hint" style="display:none;color:#ff453a;font-size:12.5px;font-weight:650;margin-top:8px">请先填写学号或昵称</div>'
+      + '<div class="qzp-row"><button class="qzp-go">开始学习</button></div>'
       + '</div>';
     document.body.appendChild(d);
     requestAnimationFrame(function () { d.classList.add("on"); });
     var input = d.querySelector("input");
+    var hint = d.querySelector(".qzp-hint");
     function done() {
       var name = (input.value || "").trim().slice(0, 16);
-      if (name) { state.name = name; save(); QZReportSafe("name", { name: name }); }
+      if (!name) {
+        hint.style.display = "block";
+        input.style.borderColor = "#ff453a";
+        input.focus();
+        try { navigator.vibrate && navigator.vibrate(30); } catch (e) {}
+        return;
+      }
+      state.name = name; save(); QZReportSafe("name", { name: name });
       d.classList.remove("on");
       setTimeout(function () { d.remove(); }, 400);
     }
     d.querySelector(".qzp-go").addEventListener("click", done);
-    d.querySelector(".qzp-skip").addEventListener("click", done);
     input.addEventListener("keydown", function (e) { if (e.key === "Enter") done(); });
     setTimeout(function () { try { input.focus(); } catch (e) {} }, 450);
   }
