@@ -241,21 +241,36 @@ code.block{display:block;background:rgba(0,0,0,.35);border:1px solid var(--borde
     <div class="sheet-grab"></div>
     <h2>接入指引</h2>
     <div class="sub">任何刷题网站加上这一段，就能被本监控中心实时统计</div>
-    <div class="field"><label>1. 把下面这段放进网页（report.js 直接保存到你的网站同目录）</label>
-      <code class="block">&lt;script&gt;window.QZ_CFG={REPORT_URL:"<span id="g-url"></span>",SITE_ID:"mysite",SITE_NAME:"我的刷题网站"};&lt;/script&gt;
+    <div id="guide-tunnel">
+      <div class="field"><label>1. 把下面这段放进网页（report.js 保存到你的网站同目录）</label>
+        <code class="block">&lt;script&gt;window.QZ_CFG={REPORT_URL:"<span id="g-url"></span>",SITE_ID:"mysite",SITE_NAME:"我的刷题网站"};&lt;/script&gt;
 &lt;script src="report.js"&gt;&lt;/script&gt;</code>
-    </div>
-    <div class="field"><label>2. 下载 report.js</label>
-      <a class="link" href="/report.js" download="report.js">点这里下载 report.js →</a>
-    </div>
-    <div class="hint">
-      3. 之后在页面里这样上报学习事件（可选）：<br>
-      <code class="block">window.QZReport("view");                          // 打开网站
+      </div>
+      <div class="field"><label>2. 下载 report.js</label>
+        <a class="link" href="js/report.js" download="report.js">点这里下载 report.js →</a>
+      </div>
+      <div class="hint">
+        3. 之后在页面里这样上报学习事件（可选）：<br>
+        <code class="block">window.QZReport("view");                          // 打开网站
 window.QZReport("answer",{q:"p1_3",ok:true});     // 答题
 window.QZReport("session_end",{answered:55,correct:48});</code>
-      管理员会看到：网站整体进度、每个用户（昵称/设备/答题数/正确率/错题/最近活跃时间）和实时动态。
-      访客第一次打开时会自动弹出「怎么称呼你」小窗（可跳过），用于在后台区分用户；
-      不想弹窗时在 QZ_CFG 里加 NAME_PROMPT:false。
+        管理员会看到：网站整体进度、每个用户（昵称/设备/答题数/正确率/错题/最近活跃时间）和实时动态。
+        访客第一次打开时会自动弹出「怎么称呼你」小窗（必填、只问一次）；
+        不想弹窗时在 QZ_CFG 里加 NAME_PROMPT:false。
+      </div>
+    </div>
+    <div id="guide-cloud" style="display:none">
+      <div class="field"><label>1. 把下面这段放进网页（report.js 保存到你的网站同目录）</label>
+        <code class="block">&lt;script&gt;window.QZ_CFG={CLOUD:<span id="g-cloud-cfg"></span>,SITE_ID:"mysite",SITE_NAME:"我的刷题网站"};&lt;/script&gt;
+&lt;script src="report.js"&gt;&lt;/script&gt;</code>
+      </div>
+      <div class="field"><label>2. 下载 report.js</label>
+        <a class="link" href="js/report.js" download="report.js">点这里下载 report.js →</a>
+      </div>
+      <div class="hint">
+        3. 上报事件的方式同上。数据直接写入云端数据库，任何网络都能访问，
+        不依赖手机在线。访客第一次打开会弹出「怎么称呼你」小窗（必填、只问一次）。
+      </div>
     </div>
   </div>
 </div>
@@ -266,7 +281,57 @@ window.QZReport("session_end",{answered:55,correct:48});</code>
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
 let TOKEN=sessionStorage.getItem("mgmt_token")||"";
 let state=null, siteId=null, search="";
-let API=null; // 当前可用的监控服务地址（启动时从配置里探测）
+let API=null; // 隧道模式下当前可用的监控服务地址
+const CFG=(window.ADMIN_CFG||{});
+const CLOUD=(CFG.CLOUD&&CFG.CLOUD.APP_ID&&CFG.CLOUD.APP_KEY&&CFG.CLOUD.SERVER&&!String(CFG.CLOUD.APP_ID).startsWith("__"))?CFG.CLOUD:null;
+
+/* ---------- 云端模式：LeanCloud REST ---------- */
+function lc(path,opts){
+  opts=opts||{};
+  opts.headers=Object.assign({"X-LC-Id":CLOUD.APP_ID,"X-LC-Key":CLOUD.APP_KEY,"Content-Type":"application/json"},opts.headers||{});
+  opts.cache="no-store";
+  return fetch(CLOUD.SERVER+"/1.1/"+path,opts);
+}
+async function sha256hex(s){
+  const buf=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(s));
+  return [...new Uint8Array(buf)].map(b=>b.toString(16).padStart(2,"0")).join("");
+}
+async function cloudState(){
+  const s=await lc("classes/Student?limit=1000&order=-lastSeen");
+  const sj=await s.json();
+  const e=await lc("classes/Event?limit=120&order=-createdAt");
+  const ej=await e.json();
+  const rows=sj.results||[];
+  const events=(ej.results||[]).map(ev=>({t:ev.t||Date.now(),site:ev.site||"",siteName:ev.siteName||"",vid:ev.vid||"",name:ev.name||"",text:ev.text||""}));
+  const sites={};
+  rows.forEach(r=>{
+    const id=r.site||"unknown";
+    if(!sites[id]) sites[id]={id,name:r.siteName||id,firstSeen:r.firstSeen||Date.now(),lastSeen:0,views:0,visitors:0,active:0,answered:0,correct:0,list:[]};
+    const S=sites[id];
+    if(r.siteName)S.name=r.siteName;
+    S.visitors++;S.views+=r.views||0;S.answered+=r.answered||0;S.correct+=r.correct||0;
+    if((r.lastSeen||0)>S.lastSeen)S.lastSeen=r.lastSeen;
+    if(Date.now()-(r.lastSeen||0)<300000)S.active++;
+    S.list.push({vid:r.vid||"",name:r.name||"",ip:"",ua:r.ua||{os:"",br:""},screen:r.screen||"",first:r.firstSeen||Date.now(),
+      views:r.views||0,answered:r.answered||0,correct:r.correct||0,wrong:r.wrong||0,
+      acc:(r.answered)?Math.round(r.correct/r.answered*100):null,last:r.lastSeen||0,byPart:r.byPart||{}});
+  });
+  const siteArr=Object.values(sites).map(S=>{
+    S.acc=S.answered?Math.round(S.correct/S.answered*100):null;
+    S.list.sort((a,b)=>b.last-a.last);
+    return S;
+  }).sort((a,b)=>b.lastSeen-a.lastSeen);
+  return {t:Date.now(),sites:siteArr,events};
+}
+async function cloudDeleteSite(site){
+  const s=await lc("classes/Student?where="+encodeURIComponent(JSON.stringify({site}))+"&limit=500");
+  const rows=(await s.json()).results||[];
+  for(const r of rows) await lc("classes/Student/"+r.objectId,{method:"DELETE"});
+  const e=await lc("classes/Event?where="+encodeURIComponent(JSON.stringify({site}))+"&limit=500");
+  const evs=(await e.json()).results||[];
+  for(const x of evs) await lc("classes/Event/"+x.objectId,{method:"DELETE"});
+  poll();
+}
 
 /* ---------- 连接监控服务 ---------- */
 function timeoutSignal(ms){
@@ -300,6 +365,15 @@ async function boot(){
   $("#login").style.display="none";
   $("#main").style.display="none";
   $("#conn-err").style.display="flex";
+  if(CLOUD){
+    // 云端模式：无需探测，直接登录
+    $("#conn-err").style.display="none";
+    $("#login").style.display="flex";
+    $("#login-status").textContent="✓ 云数据库模式";
+    $("#api-status").textContent="云数据库";
+    $("#btn-pass").style.display="none"; // 云端模式改密码需联系部署者
+    return;
+  }
   API=await pickAPI();
   if(!API){
     setTimeout(boot,8000); // 自动重试
@@ -315,10 +389,16 @@ async function boot(){
   }
 }
 
-/* ---------- 登录（失败自动换地址重试） ---------- */
+/* ---------- 登录（云端本地验密 / 隧道自动重试） ---------- */
 async function login(){
   const pw=$("#pw").value;
   if(!pw){$("#login-err").textContent="请输入密码";return;}
+  if(CLOUD){
+    const h=await sha256hex(pw);
+    if(h===CFG.PASS_HASH){TOKEN="cloud";enter();}
+    else $("#login-err").textContent="密码不正确";
+    return;
+  }
   $("#login-err").textContent="正在连接…";
   for(let attempt=0; attempt<3; attempt++){
     const api=API || await pickAPI();
@@ -345,9 +425,13 @@ function enter(){
 }
 function logout(){sessionStorage.removeItem("mgmt_token");location.reload();}
 
-/* ---------- 数据轮询（失败自动换地址） ---------- */
+/* ---------- 数据轮询（云端查询 / 隧道自动换地址） ---------- */
 let pollFail=0;
 async function poll(){
+  if(CLOUD){
+    try{ const j=await cloudState(); if(j&&j.sites){state=j;render();} }catch(e){}
+    return;
+  }
   if(!TOKEN||!API)return;
   try{
     const r=await fetch(API+"/api/admin/state",{headers:{"X-Token":TOKEN}});
@@ -361,11 +445,11 @@ async function poll(){
     if(nu){ API=nu; pollFail=0; }
   }
 }
-setInterval(poll,2500);
-setInterval(configRefresh,60000); // 每60秒刷新地址池
+setInterval(poll,CLOUD?12000:2500);
+if(!CLOUD)setInterval(configRefresh,60000); // 隧道模式每60秒刷新地址池
 let es=null;
 function startStream(){
-  if(!TOKEN||!API)return;
+  if(CLOUD||!TOKEN||!API)return;
   try{
     es=new EventSource(API+"/api/stream?token="+TOKEN);
     es.onmessage=()=>{if(state)poll();};
@@ -431,6 +515,7 @@ function render(){
       e.stopPropagation();
       const s=state.sites.find(x=>x.id===el.dataset.site);
       if(!confirm(`确定删除站点「${s?s.name:el.dataset.site}」的全部数据？此操作不可恢复。`)) return;
+      if(CLOUD){ await cloudDeleteSite(el.dataset.site); return; }
       await fetch(API+"/api/admin/site?site="+encodeURIComponent(el.dataset.site),{method:"DELETE",headers:{"X-Token":TOKEN}});
       poll();
     }));
@@ -510,8 +595,15 @@ $("#pass-ok").addEventListener("click",async()=>{
   }catch(e){$("#pass-err").textContent="网络错误";}
 });
 $("#btn-guide").addEventListener("click",()=>{
-  const u=API||"https://你的监控服务地址";
-  $("#g-url").textContent=u;
+  if(CLOUD){
+    $("#g-cloud-cfg").textContent=JSON.stringify({APP_ID:CLOUD.APP_ID,APP_KEY:CLOUD.APP_KEY,SERVER:CLOUD.SERVER});
+    $("#guide-cloud").style.display="block";
+    $("#guide-tunnel").style.display="none";
+  }else{
+    $("#g-url").textContent=API||"https://你的监控服务地址";
+    $("#guide-cloud").style.display="none";
+    $("#guide-tunnel").style.display="block";
+  }
   $("#ov-guide").classList.add("on");
 });
 $("#ov-guide").addEventListener("click",e=>{if(e.target.id==="ov-guide")$("#ov-guide").classList.remove("on");});
