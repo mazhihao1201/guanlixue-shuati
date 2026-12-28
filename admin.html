@@ -283,38 +283,39 @@ let TOKEN=sessionStorage.getItem("mgmt_token")||"";
 let state=null, siteId=null, search="";
 let API=null; // 隧道模式下当前可用的监控服务地址
 const CFG=(window.ADMIN_CFG||{});
-const CLOUD=(CFG.CLOUD&&CFG.CLOUD.APP_ID&&CFG.CLOUD.APP_KEY&&CFG.CLOUD.SERVER&&!String(CFG.CLOUD.APP_ID).startsWith("__"))?CFG.CLOUD:null;
+const CLOUD=(CFG.CLOUD&&CFG.CLOUD.URL&&CFG.CLOUD.KEY&&!String(CFG.CLOUD.URL).startsWith("__"))?CFG.CLOUD:null;
 
-/* ---------- 云端模式：LeanCloud REST ---------- */
-function lc(path,opts){
+/* ---------- 云端模式：Supabase REST ---------- */
+function sb(path,opts){
   opts=opts||{};
-  opts.headers=Object.assign({"X-LC-Id":CLOUD.APP_ID,"X-LC-Key":CLOUD.APP_KEY,"Content-Type":"application/json"},opts.headers||{});
+  opts.headers=Object.assign({"apikey":CLOUD.KEY,"Authorization":"Bearer "+CLOUD.KEY,"Content-Type":"application/json"},opts.headers||{});
   opts.cache="no-store";
-  return fetch(CLOUD.SERVER+"/1.1/"+path,opts);
+  const base=String(CLOUD.URL).replace(/\/+$/,"").replace(/\/rest\/v1\/?$/,"");
+  return fetch(base+"/rest/v1/"+path,opts);
 }
 async function sha256hex(s){
   const buf=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(s));
   return [...new Uint8Array(buf)].map(b=>b.toString(16).padStart(2,"0")).join("");
 }
 async function cloudState(){
-  const s=await lc("classes/Student?limit=1000&order=-lastSeen");
-  const sj=await s.json();
-  const e=await lc("classes/Event?limit=120&order=-createdAt");
-  const ej=await e.json();
-  const rows=sj.results||[];
-  const events=(ej.results||[]).map(ev=>({t:ev.t||Date.now(),site:ev.site||"",siteName:ev.siteName||"",vid:ev.vid||"",name:ev.name||"",text:ev.text||""}));
+  const s=await sb("students?order=last_seen.desc&limit=1000");
+  const rows=await s.json();
+  const e=await sb("events?order=created_at.desc&limit=120");
+  const evs=await e.json();
+  const list=Array.isArray(rows)?rows:(rows.results||[]);
+  const events=(Array.isArray(evs)?evs:(evs.results||[])).map(ev=>({t:ev.t||Date.now(),site:ev.site||"",siteName:ev.site_name||"",vid:ev.vid||"",name:ev.name||"",text:ev.text||""}));
   const sites={};
-  rows.forEach(r=>{
+  list.forEach(r=>{
     const id=r.site||"unknown";
-    if(!sites[id]) sites[id]={id,name:r.siteName||id,firstSeen:r.firstSeen||Date.now(),lastSeen:0,views:0,visitors:0,active:0,answered:0,correct:0,list:[]};
+    if(!sites[id]) sites[id]={id,name:r.site_name||id,firstSeen:r.first_seen||Date.now(),lastSeen:0,views:0,visitors:0,active:0,answered:0,correct:0,list:[]};
     const S=sites[id];
-    if(r.siteName)S.name=r.siteName;
+    if(r.site_name)S.name=r.site_name;
     S.visitors++;S.views+=r.views||0;S.answered+=r.answered||0;S.correct+=r.correct||0;
-    if((r.lastSeen||0)>S.lastSeen)S.lastSeen=r.lastSeen;
-    if(Date.now()-(r.lastSeen||0)<300000)S.active++;
-    S.list.push({vid:r.vid||"",name:r.name||"",ip:"",ua:r.ua||{os:"",br:""},screen:r.screen||"",first:r.firstSeen||Date.now(),
+    if((r.last_seen||0)>S.lastSeen)S.lastSeen=r.last_seen;
+    if(Date.now()-(r.last_seen||0)<300000)S.active++;
+    S.list.push({vid:r.vid||"",name:r.name||"",ip:"",ua:r.ua||{os:"",br:""},screen:r.screen||"",first:r.first_seen||Date.now(),
       views:r.views||0,answered:r.answered||0,correct:r.correct||0,wrong:r.wrong||0,
-      acc:(r.answered)?Math.round(r.correct/r.answered*100):null,last:r.lastSeen||0,byPart:r.byPart||{}});
+      acc:(r.answered)?Math.round(r.correct/r.answered*100):null,last:r.last_seen||0,byPart:r.by_part||{}});
   });
   const siteArr=Object.values(sites).map(S=>{
     S.acc=S.answered?Math.round(S.correct/S.answered*100):null;
@@ -324,12 +325,8 @@ async function cloudState(){
   return {t:Date.now(),sites:siteArr,events};
 }
 async function cloudDeleteSite(site){
-  const s=await lc("classes/Student?where="+encodeURIComponent(JSON.stringify({site}))+"&limit=500");
-  const rows=(await s.json()).results||[];
-  for(const r of rows) await lc("classes/Student/"+r.objectId,{method:"DELETE"});
-  const e=await lc("classes/Event?where="+encodeURIComponent(JSON.stringify({site}))+"&limit=500");
-  const evs=(await e.json()).results||[];
-  for(const x of evs) await lc("classes/Event/"+x.objectId,{method:"DELETE"});
+  await sb("students?site=eq."+encodeURIComponent(site),{method:"DELETE"});
+  await sb("events?site=eq."+encodeURIComponent(site),{method:"DELETE"});
   poll();
 }
 
@@ -596,7 +593,7 @@ $("#pass-ok").addEventListener("click",async()=>{
 });
 $("#btn-guide").addEventListener("click",()=>{
   if(CLOUD){
-    $("#g-cloud-cfg").textContent=JSON.stringify({APP_ID:CLOUD.APP_ID,APP_KEY:CLOUD.APP_KEY,SERVER:CLOUD.SERVER});
+    $("#g-cloud-cfg").textContent=JSON.stringify({URL:CLOUD.URL.replace(/\/rest\/v1\/?$/,""),KEY:CLOUD.KEY});
     $("#guide-cloud").style.display="block";
     $("#guide-tunnel").style.display="none";
   }else{
