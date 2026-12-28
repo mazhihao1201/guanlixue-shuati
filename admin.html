@@ -282,6 +282,7 @@ const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
 let TOKEN=sessionStorage.getItem("mgmt_token")||"";
 let state=null, siteId=null, search="";
 let API=null; // 隧道模式下当前可用的监控服务地址
+let lastPw="";
 const CFG=(window.ADMIN_CFG||{});
 const CLOUD=(CFG.CLOUD&&CFG.CLOUD.URL&&CFG.CLOUD.KEY&&!String(CFG.CLOUD.URL).startsWith("__"))?CFG.CLOUD:null;
 
@@ -391,6 +392,7 @@ async function login(){
   const pw=$("#pw").value;
   if(!pw){$("#login-err").textContent="请输入密码";return;}
   if(CLOUD){
+    lastPw=pw;
     const h=await sha256hex(pw);
     if(h===CFG.PASS_HASH){TOKEN="cloud";enter();}
     else $("#login-err").textContent="密码不正确";
@@ -426,7 +428,25 @@ function logout(){sessionStorage.removeItem("mgmt_token");location.reload();}
 let pollFail=0;
 async function poll(){
   if(CLOUD){
-    try{ const j=await cloudState(); if(j&&j.sites){state=j;render();} }catch(e){}
+    try{
+      const j=await cloudState();
+      if(j&&j.sites){state=j;render();}
+    }catch(e){
+      // 云端暂时不通 → 自动改用隧道线路（手机服务端同样有数据，并会转发回云端）
+      try{
+        if(!API){ API=await pickAPI(); if(!API) return; }
+        if(!TOKEN||TOKEN==="cloud"){
+          const lr=await fetch(API+"/api/admin/login",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({pw:lastPw})});
+          const lj=await lr.json();
+          if(lj&&lj.ok){ TOKEN=lj.token; $("#api-status").textContent=(API.replace("https://","").split(".")[0])+"(备用)"; }
+          else { API=null; TOKEN="cloud"; return; }
+        }
+        const r2=await fetch(API+"/api/admin/state",{headers:{"X-Token":TOKEN}});
+        if(r2.status===401){ TOKEN="cloud"; API=null; return; }
+        const j2=await r2.json();
+        if(j2&&j2.sites){state=j2;render();}
+      }catch(e2){ API=null; }
+    }
     return;
   }
   if(!TOKEN||!API)return;
